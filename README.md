@@ -360,4 +360,7 @@ The bundled fonts, BIZ UDPGothic and M PLUS 1 Code, are distributed under
 the SIL Open Font License 1.1 ([src/fonts/](src/fonts/)). The license texts
 of the fonts and of all bundled libraries are shown in **Help → About...**
 (at the end of the `?` help in the terminal UI) and installed as
-`THIRD_PARTY_LICENSES.txt`.
+`THIRD_PARTY_LICENSES.txt`. A software bill of materials (SBOM) of the
+bundled libraries, in CycloneDX JSON, is installed beside it as
+`tableskim.cdx.json` (written by `cmake/Sbom.cmake` at configure time), and
+each release attaches it next to every ZIP as `<ZIP's name>.cdx.json`.

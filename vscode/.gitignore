@@ -4,6 +4,7 @@ media/
 engine/
 LICENSE
 THIRD_PARTY_LICENSES.txt
+tableskim.cdx.json
 *.vsix
 .vscode-test/
 icon.png

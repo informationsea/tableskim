@@ -1,9 +1,10 @@
 // Copies the engine (tableskim-wasm-node.js and .wasm, built by CMake:
 // cmake --build --preset wasm-release --target tableskim-wasm-node) into
-// engine/, and the licenses and the icon (the GUI's) next to package.json,
-// for the package.
+// engine/, and the licenses, the SBOM and the icon (the GUI's) next to
+// package.json, for the package.
 // TABLESKIM_WASM_BUILD names another build directory.
-import { copyFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -26,13 +27,24 @@ for (const name of ['tableskim-wasm-node.js', 'tableskim-wasm-node.wasm']) {
 
 copyFileSync(path.join(sourceDir, 'LICENSE'), path.join(extensionDir, 'LICENSE'));
 copyFileSync(path.join(sourceDir, 'src', 'images', 'icon.png'), path.join(extensionDir, 'icon.png'));
-// The web app's list (cmake/WebZip.cmake) covers the same code: the core,
-// Emscripten's runtime and React.
+// The web app's list and SBOM (cmake/WebZip.cmake) cover the same code: the
+// core, Emscripten's runtime and React.
 const zips = path.join(build, 'web-zip');
-const thirdParty = existsSync(zips)
-    ? readdirSync(zips)
-          .map((dir) => path.join(zips, dir, 'THIRD_PARTY_LICENSES.txt'))
-          .find((file) => existsSync(file))
-    : undefined;
+const fromWebZip = (name) =>
+    existsSync(zips)
+        ? readdirSync(zips)
+              .map((dir) => path.join(zips, dir, name))
+              .find((file) => existsSync(file))
+        : undefined;
+const thirdParty = fromWebZip('THIRD_PARTY_LICENSES.txt');
 if (thirdParty) copyFileSync(thirdParty, path.join(extensionDir, 'THIRD_PARTY_LICENSES.txt'));
 else console.warn('THIRD_PARTY_LICENSES.txt not found: build tableskim-web-zip for the package');
+const sbomFile = fromWebZip('tableskim.cdx.json');
+if (sbomFile) {
+    // A document of its own, describing the extension.
+    const sbom = JSON.parse(readFileSync(sbomFile, 'utf8'));
+    sbom.serialNumber = `urn:uuid:${randomUUID()}`;
+    sbom.metadata.timestamp = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
+    sbom.metadata.component.description = 'TableSkim for Visual Studio Code';
+    writeFileSync(path.join(extensionDir, 'tableskim.cdx.json'), `${JSON.stringify(sbom, null, 2)}\n`);
+} else console.warn('tableskim.cdx.json not found: build tableskim-web-zip for the package');

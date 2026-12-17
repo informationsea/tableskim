@@ -61,6 +61,7 @@ set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
 include(cmake/Dependencies.cmake)
 include(cmake/Licenses.cmake)
+include(cmake/Sbom.cmake)
 
 # Warnings for TableSkim's own targets only: the dependencies keep their own
 # flags, and their headers are system headers (SYSTEM in
@@ -323,6 +324,7 @@ if(EMSCRIPTEN)
                 -DTHIRD_PARTY_FILE=${TABLESKIM_LICENSE_FILE}
                 -DWEB_SOURCE_DIR=${TABLESKIM_WEB_SOURCE_DIR}
                 -DEMSCRIPTEN_LICENSE=${EMSCRIPTEN_ROOT_PATH}/LICENSE
+                -DSBOM_FILE=${TABLESKIM_SBOM_FILE}
                 -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/WebZip.cmake
             DEPENDS tableskim-web
             COMMENT "Packing the web app into ${TABLESKIM_WEB_ZIP_NAME}.zip"

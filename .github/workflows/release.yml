@@ -207,7 +207,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: linux-zip-${{ matrix.cache }}-gui-${{ matrix.gui }}
-          path: build/release/*.zip
+          # Each ZIP with its SBOM (<ZIP's name>.cdx.json, cmake/Sbom.cmake).
+          path: |
+            build/release/*.zip
+            build/release/*.cdx.json
           if-no-files-found: error
 
   # Apple silicon, and Intel Macs cross-compiled on the same runner, whose
@@ -263,6 +266,7 @@ jobs:
           path: |
             build/release/*.dmg
             build/release/*.zip
+            build/release/*.cdx.json
           if-no-files-found: error
 
   # x64 on windows-latest, and ARM64 natively on a Windows on Arm runner
@@ -390,6 +394,7 @@ jobs:
           path: |
             build/${{ matrix.preset }}/*-Windows-*.exe
             build/${{ matrix.preset }}/*-Windows-*.zip
+            build/${{ matrix.preset }}/*-Windows-*.cdx.json
           if-no-files-found: error
 
   # The web app (src/wasm/README.md), built and tested as in CI's wasm job,
@@ -482,7 +487,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: web
-          path: build/wasm-release/tableskim-*-web.zip
+          path: |
+            build/wasm-release/tableskim-*-web.zip
+            build/wasm-release/tableskim-*-web.cdx.json
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:

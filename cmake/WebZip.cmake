@@ -9,10 +9,12 @@
 #   THIRD_PARTY_FILE  THIRD_PARTY_LICENSES.txt of the build (cmake/Licenses.cmake)
 #   WEB_SOURCE_DIR  web/, whose node_modules hold the bundled packages
 #   EMSCRIPTEN_LICENSE  Emscripten's LICENSE (its runtime is in the module)
+#   SBOM_FILE       tableskim.cdx.json of the build (cmake/Sbom.cmake)
 #
 # The app is bundled with the packages it depends on at run time, so their
-# licenses are added to the build's list: the native list does not have them.
-foreach(var APP_DIR STAGE_DIR ZIP_FILE LICENSE_FILE THIRD_PARTY_FILE WEB_SOURCE_DIR EMSCRIPTEN_LICENSE)
+# licenses are added to the build's list, and they to its SBOM: the native
+# ones do not have them.
+foreach(var APP_DIR STAGE_DIR ZIP_FILE LICENSE_FILE THIRD_PARTY_FILE WEB_SOURCE_DIR EMSCRIPTEN_LICENSE SBOM_FILE)
     if(NOT DEFINED ${var})
         message(FATAL_ERROR "WebZip.cmake: ${var} is not set")
     endif()
@@ -45,6 +47,59 @@ foreach(entry
     string(APPEND licenses "${rule}\n${label}\n${rule}\n\n${body}\n\n")
 endforeach()
 file(WRITE "${STAGE_DIR}/THIRD_PARTY_LICENSES.txt" "${licenses}")
+
+# The SBOM, with Emscripten's runtime and the npm packages bundled.
+file(READ "${SBOM_FILE}" sbom)
+get_filename_component(emscripten_dir "${EMSCRIPTEN_LICENSE}" DIRECTORY)
+if(NOT EXISTS "${emscripten_dir}/emscripten-version.txt")
+    message(FATAL_ERROR "WebZip.cmake: ${emscripten_dir}/emscripten-version.txt not found")
+endif()
+file(READ "${emscripten_dir}/emscripten-version.txt" emscripten_version)
+string(REGEX REPLACE "[\"\r\n ]" "" emscripten_version "${emscripten_version}")
+string(JSON length LENGTH "${sbom}" components)
+string(JSON sbom SET "${sbom}" components ${length} "{
+  \"type\": \"library\",
+  \"bom-ref\": \"emscripten\",
+  \"name\": \"Emscripten\",
+  \"version\": \"${emscripten_version}\",
+  \"description\": \"Runtime in tableskim-wasm.js and .wasm (with its C and C++ libraries)\",
+  \"licenses\": [{\"expression\": \"MIT OR NCSA\"}],
+  \"purl\": \"pkg:github/emscripten-core/emscripten@${emscripten_version}\"
+}")
+string(JSON depends GET "${sbom}" dependencies 0 dependsOn)
+string(JSON dependencies LENGTH "${depends}")
+string(JSON depends SET "${depends}" ${dependencies} "\"emscripten\"")
+foreach(package react react-dom scheduler)
+    set(manifest "${WEB_SOURCE_DIR}/node_modules/${package}/package.json")
+    if(NOT EXISTS "${manifest}")
+        message(FATAL_ERROR "WebZip.cmake: ${manifest} not found")
+    endif()
+    file(READ "${manifest}" manifest)
+    string(JSON version GET "${manifest}" version)
+    string(JSON license GET "${manifest}" license)
+    string(JSON length LENGTH "${sbom}" components)
+    string(JSON sbom SET "${sbom}" components ${length} "{
+      \"type\": \"library\",
+      \"bom-ref\": \"npm/${package}\",
+      \"name\": \"${package}\",
+      \"version\": \"${version}\",
+      \"licenses\": [{\"expression\": \"${license}\"}],
+      \"purl\": \"pkg:npm/${package}@${version}\"
+    }")
+    string(JSON dependencies LENGTH "${depends}")
+    string(JSON depends SET "${depends}" ${dependencies} "\"npm/${package}\"")
+endforeach()
+string(JSON sbom SET "${sbom}" dependencies 0 dependsOn "${depends}")
+string(JSON sbom SET "${sbom}" metadata component description "\"TableSkim for the web browser\"")
+string(TIMESTAMP timestamp "%Y-%m-%dT%H:%M:%SZ" UTC)
+string(JSON sbom SET "${sbom}" metadata timestamp "\"${timestamp}\"")
+string(JSON sbom REMOVE "${sbom}" serialNumber)
+string(UUID uuid NAMESPACE 6ba7b811-9dad-11d1-80b4-00c04fd430c8 NAME "${sbom}" TYPE SHA1)
+string(JSON sbom SET "${sbom}" serialNumber "\"urn:uuid:${uuid}\"")
+file(WRITE "${STAGE_DIR}/tableskim.cdx.json" "${sbom}\n")
+# And beside the ZIP, named after it, for the release to attach.
+string(REGEX REPLACE "\\.zip$" ".cdx.json" sbom_beside_zip "${ZIP_FILE}")
+file(WRITE "${sbom_beside_zip}" "${sbom}\n")
 
 file(WRITE "${STAGE_DIR}/README.txt"
 "TableSkim for the web browser

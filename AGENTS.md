@@ -101,6 +101,17 @@ ctest --preset debug -j 8            # test cases in parallel
   DuckDB gets its version from `OVERRIDE_GIT_DESCRIBE` (`DUCKDB_VERSION`,
   raised with its commit), so that it does not depend on the clone having
   the tag.
+- `cmake/Sbom.cmake` writes the SBOM (CycloneDX 1.6 JSON,
+  `generated/tableskim.cdx.json`), installed beside
+  `THIRD_PARTY_LICENSES.txt` and copied next to the build as
+  `<package file name>.cdx.json`, which the release attaches beside each
+  ZIP; `cmake/WebZip.cmake` adds Emscripten and the npm packages to the web
+  app's copy, which the VS Code extension packs too. It reads each
+  dependency's source (repository, commit and tag; or URL and SHA-256)
+  from the declarations in `cmake/Dependencies.cmake`, so keep their form
+  (`GIT_TAG <commit> # <tag>`, `URL_HASH SHA256=`). A new dependency fails
+  the configure until it is listed there with its SPDX license (and in
+  `cmake/Licenses.cmake`), or in `TABLESKIM_SBOM_NOT_SHIPPED`.
 - Debug builds define `TABLESKIM_DEBUG=1`, which enables debug logging.
 - TableSkim's own targets compile with `-Wall -Wextra` (MSVC: `/W4`) by
   linking `tableskim-warnings`; link it to every new target of our own.

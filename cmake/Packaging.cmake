@@ -57,7 +57,7 @@ if(UNIX AND NOT APPLE)
             )
         endforeach()
     endif()
-    install(FILES LICENSE ${TABLESKIM_LICENSE_FILE}
+    install(FILES LICENSE ${TABLESKIM_LICENSE_FILE} ${TABLESKIM_SBOM_FILE}
         DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/tableskim
         COMPONENT runtime
     )
@@ -104,7 +104,7 @@ elseif(APPLE)
             endif()
         endforeach()
     " COMPONENT runtime)
-    install(FILES LICENSE ${TABLESKIM_LICENSE_FILE} DESTINATION . COMPONENT runtime)
+    install(FILES LICENSE ${TABLESKIM_LICENSE_FILE} ${TABLESKIM_SBOM_FILE} DESTINATION . COMPONENT runtime)
     install(DIRECTORY ${TABLESKIM_MANUAL_DIR}/ DESTINATION Manual COMPONENT runtime)
 elseif(WIN32)
     install(TARGETS tableskim
@@ -118,7 +118,7 @@ elseif(WIN32)
             COMPONENT runtime
         )
     endif()
-    install(FILES LICENSE ${TABLESKIM_LICENSE_FILE} DESTINATION . COMPONENT runtime)
+    install(FILES LICENSE ${TABLESKIM_LICENSE_FILE} ${TABLESKIM_SBOM_FILE} DESTINATION . COMPONENT runtime)
     install(DIRECTORY ${TABLESKIM_MANUAL_DIR}/ DESTINATION Manual COMPONENT runtime)
 
     # MSVC runtime DLLs (the build links the dynamic runtime).
@@ -194,6 +194,9 @@ endif()
 set(CPACK_PACKAGE_FILE_NAME
     "${CPACK_PACKAGE_NAME}-${CPACK_PACKAGE_VERSION}-${CMAKE_SYSTEM_NAME}${_tableskim_variant}-${_tableskim_arch}")
 set(CPACK_ARCHIVE_COMPONENT_INSTALL ON)
+# The SBOM (cmake/Sbom.cmake), which the packages hold, also named after the
+# archive for the release to attach beside it.
+configure_file(${TABLESKIM_SBOM_FILE} ${CMAKE_CURRENT_BINARY_DIR}/${CPACK_PACKAGE_FILE_NAME}.cdx.json COPYONLY)
 
 # DEB: tableskim_<version>_<distribution>_<arch>.deb
 set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)

@@ -10,6 +10,8 @@ statistics, charts, SQL) are in its
 - A file whose name holds `$&`, `$'` or `$$` no longer garbles the page.
 - Once the engine has stopped, or cannot start, what the page asks for
   fails at once instead of waiting forever.
+- The package holds a software bill of materials (SBOM) of the bundled
+  libraries, `tableskim.cdx.json` (CycloneDX).
 
 ## v0.3.5
 

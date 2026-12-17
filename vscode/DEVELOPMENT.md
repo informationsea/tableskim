@@ -55,8 +55,8 @@ npm test               # the engine and the editor provider in Node.js
 npm run package        # tableskim-<version>-vscode.vsix
 ```
 
-`tableskim-web-zip` is only needed for `THIRD_PARTY_LICENSES.txt` in the
-package. `TABLESKIM_WASM_BUILD` names another build directory.
+`tableskim-web-zip` is only needed for `THIRD_PARTY_LICENSES.txt` and the
+SBOM (`tableskim.cdx.json`) in the package. `TABLESKIM_WASM_BUILD` names another build directory.
 
 The webview's end-to-end test (`web/tests/vscode.test.cjs`) runs the built
 page in headless Chromium with the engine in Node.js, relaying messages as
@@ -101,7 +101,8 @@ Start Debugging** (Extension Development Host), or install the VSIX with
 ## Package contents
 
 The package (`.vscodeignore`) holds `out/`, `engine/`, `media/`,
-`README.md`, `CHANGELOG.md`, `icon.png` and the licenses. `icon.png` is
+`README.md`, `CHANGELOG.md`, `icon.png`, the licenses and the SBOM
+(`tableskim.cdx.json`: the web app's, `cmake/WebZip.cmake`). `icon.png` is
 the GUI's icon (`src/images/icon.png`) and `LICENSE` the project's, both
 copied by `npm run build:engine` like `THIRD_PARTY_LICENSES.txt`.
 `images/` stays out: the README's images are taken from GitHub
