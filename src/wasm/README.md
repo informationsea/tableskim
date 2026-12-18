@@ -172,6 +172,26 @@ node build/wasm-release/tableskim-wasm-probe.js /host$PWD/demo/data/normal.parqu
 LANG=C.UTF-8 node web/probe/run-browser.cjs build/wasm-release demo/data/normal.xlsx
 ```
 
+## Opening files from the network and embedding
+
+`src/remote.ts` opens a file named by the page's hash (`#url=...&name=
+&header=&encoding=&skipMetaLines=&sheet=`, again on `hashchange`): it is
+downloaded whole with `fetch()` (another origin's needs CORS) into a
+`File` and opened as a chosen one, so the core is unchanged. A file
+opened otherwise takes the hash away (`history.replaceState`).
+`src/embed.ts` answers the messages of a page that embeds the app in an
+iframe or opened it (`tableskim:open` with a URL or a `File` / `Blob` /
+`ArrayBuffer`; `tableskim:ready`, `tableskim:unavailable`,
+`tableskim:opened`, `tableskim:error`); it listens from the start and
+keeps requests until the engine is ready. `public/embed.js` is the
+embedding page's helper (`TableSkim.embed()`), loaded from the app's
+folder. In another site's iframe only `Document-Isolation-Policy`
+(Chromium) isolates the app, so the servers and the service worker send
+it with the other two headers; where the app cannot be isolated there,
+it offers a link to itself in a new tab. The VS Code webview has none of
+this (`Platform.opensFiles`). The end-to-end tests serve demo/data from
+another origin, with and without CORS, and a page embedding the app.
+
 ## How it runs
 
 - Every object is built with `-pthread -fwasm-exceptions` (set before the

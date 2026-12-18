@@ -33,6 +33,10 @@ export default tseslint.config(
         languageOptions: { sourceType: 'commonjs' },
     },
     {
+        files: ['public/embed.js'],
+        languageOptions: { sourceType: 'script', globals: globals.browser },
+    },
+    {
         files: ['public/coi-serviceworker.js'],
         languageOptions: { globals: globals.serviceworker },
     },

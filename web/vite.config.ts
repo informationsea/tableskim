@@ -11,10 +11,12 @@ const wasmBuild = path.resolve(webDir, process.env.TABLESKIM_WASM_BUILD ?? '../b
 const MODULE_FILES = ['tableskim-wasm.js', 'tableskim-wasm.wasm'];
 
 // SharedArrayBuffer, which the core's threads need, is only there in a
-// cross-origin isolated page.
+// cross-origin isolated page. Document-Isolation-Policy isolates it in
+// another site's iframe too (Chromium), where the other two cannot.
 const ISOLATION_HEADERS = {
     'Cross-Origin-Opener-Policy': 'same-origin',
     'Cross-Origin-Embedder-Policy': 'require-corp',
+    'Document-Isolation-Policy': 'isolate-and-require-corp',
 };
 
 function moduleFile(name: string): string {

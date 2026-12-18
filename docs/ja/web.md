@@ -6,6 +6,8 @@
 - [設置](#設置)
 - [画面の構成](#画面の構成)
 - [ファイルを開く](#ファイルを開く)
+- [ネットワーク上のファイルを開く](#ネットワーク上のファイルを開く)
+- [ほかのページへの埋め込み](#ほかのページへの埋め込み)
 - [移動と選択とコピー](#移動と選択とコピー)
 - [指定した位置へ移動](#指定した位置へ移動)
 - [サイドバー](#サイドバー)
@@ -44,8 +46,10 @@ Web アプリは静的なファイルだけのフォルダで、`tableskim-<vers
   ```text
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Embedder-Policy: require-corp
+  Document-Isolation-Policy: isolate-and-require-corp
   ```
 
+  最後のヘッダーは、ほかのサイトのページに埋め込むときだけ必要です（[ほかのページへの埋め込み](#ほかのページへの埋め込み) を参照）。
   ヘッダーを設定できないサーバー（GitHub Pages など）では、ページが自分のフォルダだけを対象にヘッダーを付ける Service Worker を登録し、一度だけ読み込み直します。それでも cross-origin isolated で配信する必要があると表示される場合は、サーバーかブラウザがどちらも許していません。
 - 自分のコンピューターで試すには、フォルダで `python3 -m http.server 8000` を実行し、`http://localhost:8000/` を開きます。
 
@@ -74,6 +78,55 @@ Web アプリは静的なファイルだけのフォルダで、`tableskim-<vers
   - **Skip ## lines**：VCF ファイルのメタ情報など、`##` で始まる行を読み飛ばします。VCF ファイルでは最初からオンです。
 
   どれかを変えるとファイルを開き直し、ほかの設定はそのまま保たれます。[対応ファイル形式](file-formats.md#csvtsvその他のテキストファイル) も参照してください。
+
+## ネットワーク上のファイルを開く
+
+ページのアドレスの `#url=` の後にファイルの URL を書くと、ページの起動時にそのファイルを開きます。
+
+```text
+https://example.com/tools/tableskim/#url=https%3A%2F%2Fdata.example.org%2Fpenguins.csv
+```
+
+`&` でつないで、次のパラメーターも指定できます。
+
+| パラメーター    | 意味                                                                             |
+| --------------- | -------------------------------------------------------------------------------- |
+| `name`          | ファイル名。拡張子で形式が決まります                                             |
+| `header`        | **First row**：`auto`、`yes`（見出し）、`no`（データ）                           |
+| `encoding`      | **Encoding**：`UTF-8`、`UTF-16LE`、`UTF-16BE`、`Shift_JIS (CP932)`（エンコードして） |
+| `skipMetaLines` | **Skip ## lines**：`1` または `0`                                                |
+| `sheet`         | 最初に表示するシート                                                             |
+
+- URL は `encodeURIComponent()` と同じようにエンコードしてください（少なくとも URL 中の `&`、`#`、`+`、`%`）。相対 URL は Web アプリのフォルダから読みます：`#url=data/penguins.csv`。
+- `name` がなければ、サーバーが付けた名前（`Content-Disposition` ヘッダー。ほかのサイトのサーバーは `Access-Control-Expose-Headers` で公開する必要があります）、それもなければ URL のパスの最後の部分がファイル名になります。
+- ブラウザはファイル全体をダウンロードし（進み具合を表示します）、それから **Open...** で選んだファイルと同じように読みます。アップロードはしません。
+- ほかのサイトのファイルは、そのサーバーが CORS ヘッダー `Access-Control-Allow-Origin`（`*` または Web アプリのオリジン）で許可している場合だけ読めます。許可がなければ、ダウンロードできないと表示します。たとえば `raw.githubusercontent.com` は許可しています。
+- ハッシュを変えると新しい URL を開きます。ページを読み込み直したり、ブックマークから開いたりすると同じファイルをもう一度開きます。**Open...** やドロップでファイルを開くと、ハッシュは消えます。
+
+## ほかのページへの埋め込み
+
+ほかのサイトのページで Web アプリを iframe に表示し、そこでファイルを開けます。いちばん簡単なのは、Web アプリのフォルダにある `embed.js` を使う方法です。
+
+```html
+<div id="viewer" style="height: 600px"></div>
+<script src="https://example.com/tools/tableskim/embed.js"></script>
+<script>
+  const viewer = TableSkim.embed('#viewer', { url: 'https://data.example.org/penguins.csv' });
+  // 後から別のファイルを開く
+  viewer.open('https://data.example.org/flights.parquet', { sheet: 'flights' })
+    .then(({ name, sheets }) => console.log(name, sheets))
+    .catch((error) => console.error(error.message));
+</script>
+```
+
+- `TableSkim.embed(element, options)` は、要素（または CSS セレクターで見つかる要素）いっぱいに、`embed.js` を読み込んだフォルダの Web アプリの iframe を置きます。`options` には、起動時に開く `url` と上のハッシュのパラメーター（`name`、`header`、`encoding`、`skipMetaLines`、`sheet`）、Web アプリが `embed.js` のフォルダにない場合のその URL `app`、iframe の `title` を指定できます。
+- 戻り値のオブジェクトには次のものがあります。
+  - `open(source, options)`：`source` を開きます。`source` は URL（埋め込み元のページからの相対 URL も可）、`File`（`<input type="file">` で選んだものなど）、または `options` に `name` を付けた `Blob` です。ファイルが表示されると `{ name, sheets }` で解決し、開けなかった場合はその理由で reject します。
+  - `ready`：Web アプリがファイルを開けるようになると解決する Promise です。ブラウザがそこで動かせない場合は reject します。
+  - `iframe` と、それを取り除く `destroy()`。
+- `embed.js` を使わない場合は、iframe を自分で作り（`allow="cross-origin-isolated; clipboard-read; clipboard-write"` を付けて）、上のハッシュかメッセージを使います。Web アプリは準備ができると埋め込み元のページに `{type: 'tableskim:ready'}`（動かせない場合は `{type: 'tableskim:unavailable', message}`）を送ります。iframe のウィンドウに `{type: 'tableskim:open', id, url}`（`url` の代わりに `File`、`Blob`、`ArrayBuffer` の `file` と `name`）とハッシュのパラメーターを送ると、`{type: 'tableskim:opened', id, name, sheets}` か `{type: 'tableskim:error', id, message}` が返ります。`window.open()` で開いたウィンドウも同じメッセージを受け付けます。
+- iframe の中でも Web アプリは cross-origin isolated でなければなりません。Chrome と Edge では、埋め込み元のページによらず `Document-Isolation-Policy` でそうなります。ほかのヘッダーと一緒にサーバーから送ってください（[設置](#設置) を参照。ヘッダーを設定できない場合は Service Worker が付けます）。ほかのブラウザは、それ自身が isolated なページの中でしか iframe を isolated にしません。そうでない場合、iframe には Web アプリを別のタブで開くリンクが表示されます（ハッシュのファイルも開きます）。
+- どのページでも Web アプリを埋め込んでファイルを開かせることができます。埋め込み元に伝わるのはファイル名とシート名だけです。ダウンロードは Web アプリのサイトから行い、Cookie もそのサイトのものしか送りません。埋め込めるサイトを限るには、Web アプリのファイルに `Content-Security-Policy: frame-ancestors` を付けて配信してください。
 
 ## 移動と選択とコピー
 

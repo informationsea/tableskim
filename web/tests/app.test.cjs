@@ -6,6 +6,7 @@ const { after, before, describe, test } = require('node:test');
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
+const http = require('node:http');
 const path = require('node:path');
 const { chromium } = require('playwright');
 
@@ -1891,5 +1892,176 @@ describe('the web app on a host without the isolation headers', () => {
         assert.equal(await page.evaluate(() => self.crossOriginIsolated), true);
         assert.equal(await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length), 0);
         await page.context().close();
+    });
+});
+
+// Files from the network: another origin serves demo/data, with CORS under
+// /cors/ and without it under /plain/, and pages embedding the app.
+describe('the web app opening files from the network', () => {
+    let dataServer;
+    let dataUrl;
+    let pagesServer;
+    let pagesUrl;
+
+    // The page of another site embedding the app with embed.js.
+    const hostPage = (app) => `<!DOCTYPE html>
+<html><body style="margin: 0">
+<div id="viewer" style="width: 1000px; height: 600px"></div>
+<script src="${app}embed.js"></script>
+</body></html>`;
+
+    before(async () => {
+        ({ child: pagesServer, url: pagesUrl } = await startServer('--no-isolation-headers'));
+        dataServer = http.createServer((request, response) => {
+            const url = new URL(request.url, 'http://localhost');
+            const [, kind, name] = url.pathname.split('/').map(decodeURIComponent);
+            if (kind === 'host') {
+                const app = name === 'pages' ? pagesUrl : baseUrl;
+                response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(hostPage(app));
+                return;
+            }
+            const file = demo(path.basename(name ?? ''));
+            if (!['cors', 'plain', 'named'].includes(kind) || !fs.existsSync(file)) {
+                response.writeHead(404, { 'Access-Control-Allow-Origin': '*' }).end();
+                return;
+            }
+            const headers = { 'Content-Type': 'application/octet-stream' };
+            if (kind !== 'plain') headers['Access-Control-Allow-Origin'] = '*';
+            if (kind === 'named') {
+                headers['Access-Control-Expose-Headers'] = 'Content-Disposition';
+                headers['Content-Disposition'] = `attachment; filename*=UTF-8''${encodeURIComponent('名前.csv')}`;
+            }
+            response.writeHead(200, headers).end(fs.readFileSync(file));
+        });
+        await new Promise((resolve) => dataServer.listen(0, '127.0.0.1', resolve));
+        dataUrl = `http://127.0.0.1:${dataServer.address().port}/`;
+    });
+
+    after(() => {
+        dataServer?.close();
+        pagesServer?.kill();
+    });
+
+    async function pageAt(hash) {
+        const context = await browser.newContext();
+        const page = await context.newPage();
+        page.on('pageerror', (error) => console.error('page error:', error.message));
+        await page.goto(baseUrl + hash);
+        await page.waitForSelector('body[data-ready=true]');
+        return page;
+    }
+
+    test('opens the URL in the hash, with its options, and another when the hash changes', async () => {
+        const url = encodeURIComponent(`${dataUrl}cors/multisheet.xlsx`);
+        const page = await pageAt(`#url=${url}&sheet=Offset`);
+        await page.waitForSelector('.cell:not(.k-l)');
+        assert.match(await page.locator('#status-file').textContent(), /multisheet\.xlsx/);
+        assert.equal(await page.locator('#tabs [aria-selected=true]').textContent(), 'Offset');
+        await page.evaluate(
+            (next) => (window.location.hash = `url=${encodeURIComponent(next)}&header=no`),
+            `${dataUrl}cors/normal.csv`,
+        );
+        await waitForText(page.locator('#status-file'), 'normal.csv');
+        await waitForText(cell(page, 0, 0), 'ID');
+        // A file opened otherwise takes the hash's place.
+        await open(page, demo('normal.parquet'));
+        assert.equal(await page.evaluate(() => window.location.hash), '');
+        await page.context().close();
+    });
+
+    test('names a file by the hash, else by the server', async () => {
+        let page = await pageAt(`#url=${encodeURIComponent(`${dataUrl}cors/normal.csv`)}&name=data.csv`);
+        await waitForText(page.locator('#status-file'), 'data.csv');
+        await page.context().close();
+        page = await pageAt(`#url=${encodeURIComponent(`${dataUrl}named/normal.csv`)}`);
+        await waitForText(page.locator('#status-file'), '名前.csv');
+        await waitForText(cell(page, 0, 1), 'Sakura Brown');
+        await page.context().close();
+    });
+
+    test('says why a file cannot be downloaded', async () => {
+        let page = await pageAt(`#url=${encodeURIComponent(`${dataUrl}plain/normal.csv`)}`);
+        await waitForText(page.locator('#message'), 'CORS');
+        await waitForText(page.locator('#empty-title'), 'Cannot open normal.csv');
+        await page.context().close();
+        page = await pageAt(`#url=${encodeURIComponent(`${dataUrl}cors/missing.csv`)}`);
+        await waitForText(page.locator('#message'), 'HTTP 404');
+        await page.context().close();
+        page = await pageAt(`#url=${encodeURIComponent('javascript:alert(1)')}`);
+        await waitForText(page.locator('#message'), 'Only http and https URLs');
+        await page.context().close();
+    });
+
+    // Chromium isolates the iframe of a page that is not isolated itself
+    // by Document-Isolation-Policy.
+    for (const [label, which] of [
+        ['', 'app'],
+        [' on a host without the isolation headers', 'pages'],
+    ]) {
+        test(`is embedded in another site's page and opens what it asks for${label}`, async () => {
+            const context = await browser.newContext();
+            const page = await context.newPage();
+            page.on('pageerror', (error) => console.error('page error:', error.message));
+            await page.goto(`${dataUrl}host/${which}`);
+            assert.equal(await page.evaluate(() => self.crossOriginIsolated), false);
+            await page.evaluate(() => {
+                window.viewer = window.TableSkim.embed('#viewer');
+            });
+            const opened = await page.evaluate(
+                (url) => window.viewer.open(url, { sheet: 'Offset' }),
+                `${dataUrl}cors/multisheet.xlsx`,
+            );
+            assert.equal(opened.name, 'multisheet.xlsx');
+            assert.ok(opened.sheets.includes('Offset'));
+            const frame = page.frameLocator('#viewer iframe');
+            await frame.locator('.cell:not(.k-l)').first().waitFor();
+            assert.equal(await frame.locator('#tabs [aria-selected=true]').textContent(), 'Offset');
+            const app = page.frames().find((candidate) => candidate !== page.mainFrame());
+            assert.equal(await app.evaluate(() => self.crossOriginIsolated), true);
+
+            // A file of the page's own, and the reasons of a failure.
+            const given = await page.evaluate(() =>
+                window.viewer.open(new Blob(['a,b\n1,given\n']), { name: 'given.csv' }),
+            );
+            assert.deepEqual(given, { name: 'given.csv', sheets: ['given.csv'] });
+            await waitForText(frame.locator('.cell[data-row="0"][data-column="1"]'), 'given');
+            const failure = await page.evaluate(
+                (url) => window.viewer.open(url).catch((error) => error.message),
+                `${dataUrl}plain/normal.csv`,
+            );
+            assert.match(failure, /CORS/);
+            await context.close();
+        });
+    }
+
+    test('says so in an iframe where it cannot be isolated, and links to itself', async () => {
+        // Without its service worker, nothing isolates the app on this host.
+        const context = await browser.newContext();
+        await context.addInitScript(() => delete Navigator.prototype.serviceWorker);
+        const page = await context.newPage();
+        await page.goto(`${dataUrl}host/pages`);
+        const failure = await page.evaluate(() =>
+            window.TableSkim.embed('#viewer')
+                .open('normal.csv')
+                .catch((error) => error.message),
+        );
+        assert.match(failure, /SharedArrayBuffer/);
+        const link = page.frameLocator('#viewer iframe').locator('#new-tab-link');
+        assert.equal(await link.getAttribute('target'), '_blank');
+        await context.close();
+    });
+
+    test('opens the URL given to embed() as it starts', async () => {
+        const context = await browser.newContext();
+        const page = await context.newPage();
+        await page.goto(`${dataUrl}host/app`);
+        await page.evaluate((url) => {
+            window.TableSkim.embed('#viewer', { url, header: 'no' });
+        }, `${dataUrl}cors/normal.csv`);
+        await page
+            .frameLocator('#viewer iframe')
+            .locator('.cell[data-row="0"][data-column="0"]', { hasText: 'ID' })
+            .waitFor();
+        await context.close();
     });
 });

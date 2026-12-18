@@ -25,8 +25,10 @@ import { StatusBar } from './components/StatusBar';
 import { type Tool, Toolbar } from './components/Toolbar';
 import { type Cell, type ContextTarget, type Range, StaleRowsError } from './grid/controller';
 import { Grid, type GridHandle } from './grid/Grid';
+import { setEmbedHandler, setEmbedUnavailable } from './embed';
 import { errorText } from './hooks';
 import { platform } from './platform';
+import { type DownloadProgress, downloadFile, parseHash, type RemoteRequest, resolveUrl, urlFileName } from './remote';
 import {
     type BookInfo,
     type Condition,
@@ -47,6 +49,7 @@ type Phase =
     | { kind: 'starting' }
     | { kind: 'unsupported' }
     | { kind: 'idle' }
+    | { kind: 'downloading'; name: string; progress: DownloadProgress }
     | { kind: 'opening'; name: string }
     | { kind: 'failed'; name: string }
     | { kind: 'open' };
@@ -89,6 +92,8 @@ function emptyTitle(phase: Phase, info: SheetInfo | null) {
             return 'This page must be served cross-origin isolated';
         case 'idle':
             return 'Open a file, or drop one here';
+        case 'downloading':
+            return `Downloading ${phase.name}… ${downloadedText(phase.progress)}`;
         case 'opening':
             return `Opening ${phase.name}…`;
         case 'failed':
@@ -98,6 +103,22 @@ function emptyTitle(phase: Phase, info: SheetInfo | null) {
             if (info.state === 'error') return `Cannot read ${info.name}`;
             return `${info.name} is empty`;
     }
+}
+
+function downloadedText({ received, total }: DownloadProgress) {
+    const mebibytes = (bytes: number) => `${(bytes / 1048576).toFixed(1)} MiB`;
+    return total ? `${mebibytes(received)} of ${mebibytes(total)}` : mebibytes(received);
+}
+
+/** What opening a file came to: its book, or why it failed. */
+type OpenOutcome = { book: BookInfo; name: string } | { error: string };
+
+const SUPERSEDED: OpenOutcome = { error: 'Another file was opened meanwhile.' };
+
+// A file opened from the hash stays named there (a reload or a link opens it
+// again); one opened otherwise takes its place.
+function clearHash() {
+    if (window.location.hash) history.replaceState(null, '', window.location.pathname + window.location.search);
 }
 
 const ISOLATION_MESSAGE =
@@ -157,6 +178,7 @@ export function App({ client, initialFile }: { client: TableSkimClient; initialF
         searchSheet: null as number | null, // includes a search whose start reply is pending
         fileEpoch: 0, // SQL results belong to the file on which they were started
         lastSql: '', // run again after the file is opened again
+        download: null as AbortController | null, // of a file from the network
         viewError: '', // the failure of a view shown last
         readError: '', // the sheet whose failure to read on was shown last
     });
@@ -295,23 +317,21 @@ export function App({ client, initialFile }: { client: TableSkimClient; initialF
         [client, refreshInfo, resetSearch, runSearch, showInfo],
     );
 
-    const openFile = useCallback(
-        // again: the same file with another option, whose SQL result is made again
-        async (opened: File, options: OpenOptions = {}, again = false) => {
+    // Stops showing the file shown, as another one (or the same, again) is
+    // about to be opened; a new epoch, since replies for it are out of date.
+    const leaveFile = useCallback(
+        (again: boolean) => {
+            flow.current.download?.abort();
             const epoch = ++flow.current.epoch;
             flow.current.fileEpoch++;
             setFileEpoch(flow.current.fileEpoch);
-            // Opened again, the sheet shown stays if it is still there.
-            const shown = again ? flow.current.info?.name : undefined;
             flow.current.info = null;
             flow.current.selectingSheet = false;
             setSelectingSheet(false);
             layouts.current.clear();
             resetSearch();
-            setFile(opened);
             setBook(null);
             setInfo(null);
-            setOpenOptions(options);
             if (!again) setOptionsBook(null);
             setMessage('');
             setCellStatus('');
@@ -320,11 +340,25 @@ export function App({ client, initialFile }: { client: TableSkimClient; initialF
                 flow.current.lastSql = '';
                 setSqlOpen(false);
             }
+            return epoch;
+        },
+        [resetSearch],
+    );
+
+    const openFile = useCallback(
+        // again: the same file with another option, whose SQL result is made again
+        // sheet: the one to show first, if the file has it
+        async (opened: File, options: OpenOptions = {}, again = false, sheet?: string): Promise<OpenOutcome> => {
+            // Opened again, the sheet shown stays if it is still there.
+            const shown = again ? flow.current.info?.name : sheet;
+            const epoch = leaveFile(again);
+            setFile(opened);
+            setOpenOptions(options);
             setPhase({ kind: 'opening', name: opened.name });
             document.title = `${opened.name} – TableSkim`;
             try {
                 const next = await client.call('open', { ...options, file: opened, keepGroupBy: again });
-                if (epoch !== flow.current.epoch) return;
+                if (epoch !== flow.current.epoch) return SUPERSEDED;
                 if (again && flow.current.lastSql && next.supportsSql) {
                     // The result's view died with the book.
                     try {
@@ -332,20 +366,71 @@ export function App({ client, initialFile }: { client: TableSkimClient; initialF
                     } catch {
                         flow.current.lastSql = '';
                     }
-                    if (epoch !== flow.current.epoch) return;
+                    if (epoch !== flow.current.epoch) return SUPERSEDED;
                 }
                 setBook(next);
                 setOptionsBook(next);
                 if (next.sheets.length === 0) throw new Error('The file has no sheets.');
                 setPhase({ kind: 'open' });
                 await selectSheet(shown && next.sheets.includes(shown) ? shown : next.sheets[0]);
+                return { book: next, name: opened.name };
             } catch (error) {
-                if (epoch !== flow.current.epoch) return;
+                if (epoch !== flow.current.epoch) return SUPERSEDED;
                 setPhase({ kind: 'failed', name: opened.name });
                 setMessage(errorText(error));
+                return { error: errorText(error) };
             }
         },
-        [client, resetSearch, selectSheet],
+        [client, leaveFile, selectSheet],
+    );
+
+    // A file from the network (downloaded first) or given by the page
+    // embedding the app.
+    const openRemote = useCallback(
+        async (request: RemoteRequest): Promise<OpenOutcome> => {
+            if (request.file) {
+                const given =
+                    request.file instanceof File && !request.name
+                        ? request.file
+                        : new File([request.file], request.name ?? 'file');
+                return openFile(given, request.options, false, request.sheet);
+            }
+            let url: URL;
+            try {
+                url = resolveUrl(request.url ?? '');
+            } catch (error) {
+                setMessage(errorText(error));
+                return { error: errorText(error) };
+            }
+            const name = request.name ?? (urlFileName(url) || url.host);
+            const epoch = leaveFile(false);
+            setFile(null);
+            const controller = new AbortController();
+            flow.current.download = controller;
+            setPhase({ kind: 'downloading', name, progress: { received: 0, total: null } });
+            document.title = `${name} – TableSkim`;
+            let shownAt = 0;
+            let downloaded: File;
+            try {
+                downloaded = await downloadFile(url, request.name, controller.signal, (progress) => {
+                    // Often enough to see it move.
+                    const now = performance.now();
+                    if (now - shownAt < 100 && progress.received !== progress.total) return;
+                    shownAt = now;
+                    if (epoch === flow.current.epoch) setPhase({ kind: 'downloading', name, progress });
+                });
+            } catch (error) {
+                if (epoch !== flow.current.epoch) return SUPERSEDED;
+                setPhase({ kind: 'failed', name });
+                setMessage(errorText(error));
+                return { error: errorText(error) };
+            } finally {
+                if (flow.current.download === controller) flow.current.download = null;
+            }
+            if (epoch !== flow.current.epoch) return SUPERSEDED;
+            return openFile(downloaded, request.options, false, request.sheet);
+        },
+        [leaveFile, openFile],
     );
 
     const sortBy = async (column: number) => {
@@ -600,6 +685,42 @@ export function App({ client, initialFile }: { client: TableSkimClient; initialF
         };
     }, [client]);
 
+    // A file named by the URL hash, the page's own or after it changes, and
+    // the requests of a page embedding the app (src/embed.ts).
+    const unsupported = phase.kind === 'unsupported';
+    const engineReady = phase.kind !== 'starting' && !unsupported;
+    const hashOpened = useRef(false);
+    useEffect(() => {
+        if (!engineReady || hashOpened.current || !platform().opensFiles) return;
+        hashOpened.current = true;
+        const request = parseHash(window.location.hash);
+        // The hash is outside React, as the VS Code document is.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        if (request) void openRemote(request);
+    }, [engineReady, openRemote]);
+    useEffect(() => {
+        if (!platform().opensFiles) return;
+        if (unsupported) {
+            setEmbedUnavailable(ISOLATION_MESSAGE);
+            return;
+        }
+        if (!engineReady) return;
+        const hashChanged = () => {
+            const request = parseHash(window.location.hash);
+            if (request) void openRemote(request);
+        };
+        window.addEventListener('hashchange', hashChanged);
+        setEmbedHandler(async (request) => {
+            const outcome = await openRemote(request);
+            if ('error' in outcome) throw new Error(outcome.error);
+            return { name: outcome.name, sheets: outcome.book.sheets };
+        });
+        return () => {
+            window.removeEventListener('hashchange', hashChanged);
+            setEmbedHandler(null);
+        };
+    }, [unsupported, engineReady, openRemote]);
+
     const initialOpened = useRef(false);
     useEffect(() => {
         if (phase.kind !== 'idle' || !initialFile || initialOpened.current) return;
@@ -665,7 +786,10 @@ export function App({ client, initialFile }: { client: TableSkimClient; initialF
             depth = 0;
             setDragging(false);
             const dropped = event.dataTransfer?.files[0];
-            if (dropped && platform().opensFiles) void openFile(dropped);
+            if (dropped && platform().opensFiles) {
+                clearHash();
+                void openFile(dropped);
+            }
         };
         document.addEventListener('keydown', keyDown);
         window.addEventListener('dragenter', dragEnter);
@@ -782,7 +906,10 @@ export function App({ client, initialFile }: { client: TableSkimClient; initialF
     return (
         <div className="flex h-full flex-col">
             <Toolbar
-                onOpen={(opened) => void openFile(opened)}
+                onOpen={(opened) => {
+                    clearHash();
+                    void openFile(opened);
+                }}
                 book={optionsBook}
                 options={openOptions}
                 onOptions={(options) => file && void openFile(file, options, true)}
@@ -817,7 +944,13 @@ export function App({ client, initialFile }: { client: TableSkimClient; initialF
                         onOpenCell={() => setSidebar('content')}
                         monospace={monospace}
                     />
-                    {!showGrid && <EmptyState title={emptyTitle(phase, info)} />}
+                    {!showGrid && (
+                        <EmptyState
+                            title={emptyTitle(phase, info)}
+                            // Embedded where it cannot be isolated, the app works in a tab of its own.
+                            newTab={phase.kind === 'unsupported' && window.self !== window.top}
+                        />
+                    )}
                     {dragging && <DropOverlay />}
                 </main>
                 {sidebar && showGrid && info && (

@@ -294,7 +294,11 @@ read their header comments before changing anything in `src/common/`.
   export is written to the worker's memory, read by the page
   (`TableSkimClient.readFile()`) and removed. Hidden and frozen columns are
   the page's (`GridController.setLayout()`), sent with `copy`, exports and
-  Group By. Not there yet: editing and Follow.
+  Group By. The page also opens a URL named by its hash (`#url=`,
+  `src/remote.ts`: downloaded into a `File`) or by a page embedding it
+  in an iframe (`src/embed.ts`, `postMessage`; `public/embed.js` is that
+  page's helper), isolated there by `Document-Isolation-Policy`. Not
+  there yet: editing and Follow.
 - The VS Code extension (`vscode/`, published as a preview; see `vscode/DEVELOPMENT.md`,
   as `README.md` and `CHANGELOG.md` there are for its users)
   is a read-only custom editor showing the web app's frontend in a webview

@@ -6,6 +6,8 @@
 - [Setting it up](#setting-it-up)
 - [The page](#the-page)
 - [Opening files](#opening-files)
+- [Opening files from the network](#opening-files-from-the-network)
+- [Embedding in other pages](#embedding-in-other-pages)
 - [Moving around, selecting and copying](#moving-around-selecting-and-copying)
 - [Going to a row, cell or column](#going-to-a-row-cell-or-column)
 - [The sidebar](#the-sidebar)
@@ -56,8 +58,11 @@ path, and open the folder's URL with the slash at the end, for example
   ```text
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Embedder-Policy: require-corp
+  Document-Isolation-Policy: isolate-and-require-corp
   ```
 
+  The last one is needed only in other sites' pages (see
+  [Embedding in other pages](#embedding-in-other-pages)).
   Where they cannot be set (GitHub Pages, for one), the page registers a
   service worker that adds them, for its folder only, and reloads once. If
   the page still says it must be served cross-origin isolated, the server
@@ -110,6 +115,97 @@ The page follows the light or dark appearance of the system.
 
   Changing one of them opens the file again and keeps the others. See
   [Supported File Formats](file-formats.md#csv-tsv-and-other-text-files).
+
+## Opening files from the network
+
+Put a file's URL in the page's address, after `#url=`, and the page opens
+it as it starts:
+
+```text
+https://example.com/tools/tableskim/#url=https%3A%2F%2Fdata.example.org%2Fpenguins.csv
+```
+
+More parameters can follow, joined with `&`:
+
+| Parameter       | Meaning                                                                          |
+| --------------- | -------------------------------------------------------------------------------- |
+| `name`          | The file's name; its extension decides the format                                |
+| `header`        | **First row**: `auto`, `yes` (header) or `no` (data)                             |
+| `encoding`      | **Encoding**: `UTF-8`, `UTF-16LE`, `UTF-16BE` or `Shift_JIS (CP932)` (encoded)   |
+| `skipMetaLines` | **Skip ## lines**: `1` or `0`                                                    |
+| `sheet`         | The sheet shown first                                                            |
+
+- Encode the URL as `encodeURIComponent()` does (at least the `&`, `#`,
+  `+` and `%` in it). A relative URL is read from the web app's folder:
+  `#url=data/penguins.csv`.
+- Without `name`, the file is named by the server (its
+  `Content-Disposition` header, which another site's server has to expose
+  with `Access-Control-Expose-Headers`), else by the last part of the
+  URL's path.
+- The browser downloads the whole file, showing how much it has, and then
+  reads it as a file chosen with **Open...**. Nothing is uploaded.
+- A file on another site can be read only if its server allows it, with
+  the CORS header `Access-Control-Allow-Origin` (`*`, or the web app's
+  origin). Otherwise the page says that the file cannot be downloaded.
+  `raw.githubusercontent.com`, for one, allows it.
+- Changing the hash opens the new URL. Reloading the page or opening a
+  bookmark of it opens the file again; a file opened with **Open...** or
+  dropped on the page takes the hash away.
+
+## Embedding in other pages
+
+Another site's page can show the web app in an iframe and open files in
+it. The easiest way is `embed.js`, which is in the web app's folder:
+
+```html
+<div id="viewer" style="height: 600px"></div>
+<script src="https://example.com/tools/tableskim/embed.js"></script>
+<script>
+  const viewer = TableSkim.embed('#viewer', { url: 'https://data.example.org/penguins.csv' });
+  // Later, another file:
+  viewer.open('https://data.example.org/flights.parquet', { sheet: 'flights' })
+    .then(({ name, sheets }) => console.log(name, sheets))
+    .catch((error) => console.error(error.message));
+</script>
+```
+
+- `TableSkim.embed(element, options)` fills the element (or the element
+  a CSS selector finds) with an iframe of the web app `embed.js` was
+  loaded from. `options` takes `url`, opened as the app starts, with the
+  parameters of the hash above (`name`, `header`, `encoding`,
+  `skipMetaLines`, `sheet`); `app`, the web app's URL, if it is not
+  `embed.js`'s folder; and `title`, the iframe's.
+- It returns an object with:
+  - `open(source, options)`: opens `source`, a URL (relative to the
+    embedding page) or a `File` (from `<input type="file">`, for one), or
+    a `Blob` with `name` in `options`. It resolves with `{ name, sheets }`
+    once the file is shown, and rejects with the reason it could not be.
+  - `ready`: a promise resolved once the app can open files, or rejected
+    if the browser cannot run it there.
+  - `iframe`, and `destroy()`, which removes it.
+- Without `embed.js`, make the iframe yourself (with
+  `allow="cross-origin-isolated; clipboard-read; clipboard-write"`), and
+  use the hash above or messages. Once the app is ready it posts
+  `{type: 'tableskim:ready'}` to the embedding page (or
+  `{type: 'tableskim:unavailable', message}`). Post
+  `{type: 'tableskim:open', id, url}` (or `file` instead of `url`, a
+  `File`, `Blob` or `ArrayBuffer`, with `name`), plus the hash's
+  parameters, to the iframe's window; the app answers
+  `{type: 'tableskim:opened', id, name, sheets}` or
+  `{type: 'tableskim:error', id, message}`. A window opened with
+  `window.open()` takes the same messages.
+- The web app needs to be cross-origin isolated in the iframe too. Chrome
+  and Edge make it so by `Document-Isolation-Policy`, whatever the
+  embedding page is: send it from the server with the other headers (see
+  [Setting it up](#setting-it-up); the service worker adds it where the
+  headers cannot be set). Other browsers isolate an iframe only in a page
+  that is isolated itself; elsewhere the iframe offers a link that opens
+  the web app in a tab of its own, with the file of its hash.
+- Any page can embed the web app and ask it to open a file; only the
+  file's name and its sheets' names are told to it. Downloads come from
+  the web app's site, with that site's cookies only. To let only some
+  sites embed it, send `Content-Security-Policy: frame-ancestors` with the
+  web app's files.
 
 ## Moving around, selecting and copying
 

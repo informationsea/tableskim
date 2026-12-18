@@ -18,6 +18,8 @@ self.addEventListener('fetch', (event) => {
             const headers = new Headers(response.headers);
             headers.set('Cross-Origin-Opener-Policy', 'same-origin');
             headers.set('Cross-Origin-Embedder-Policy', 'require-corp');
+            // In another site's iframe, only this one isolates the page (Chromium).
+            headers.set('Document-Isolation-Policy', 'isolate-and-require-corp');
             return new Response(response.body, {
                 status: response.status,
                 statusText: response.statusText,

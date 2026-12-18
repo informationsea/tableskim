@@ -70,6 +70,8 @@ createServer(async (request, response) => {
         if (isolationHeaders) {
             headers['Cross-Origin-Opener-Policy'] = 'same-origin';
             headers['Cross-Origin-Embedder-Policy'] = 'require-corp';
+            // Isolates the page in another site's iframe too (Chromium).
+            headers['Document-Isolation-Policy'] = 'isolate-and-require-corp';
         }
         response.writeHead(200, headers);
         response.end(body);

@@ -64,8 +64,10 @@ every file of the folder:
 
     Cross-Origin-Opener-Policy: same-origin
     Cross-Origin-Embedder-Policy: require-corp
+    Document-Isolation-Policy: isolate-and-require-corp
 
-Where they cannot be set (GitHub Pages, for one), coi-serviceworker.js adds
+(the last one for an iframe in another site's page; embed.js puts the app
+in one). Where they cannot be set (GitHub Pages, for one), coi-serviceworker.js adds
 them: the page registers it, for this folder only, and reloads once.
 
 To try it on your own computer:
