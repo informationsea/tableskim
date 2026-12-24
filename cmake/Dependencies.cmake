@@ -80,6 +80,13 @@ elseif(TABLESKIM_BUILD_GUI)
     set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE OFF)
     FetchContent_MakeAvailable(fltk)
     set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE "${_tableskim_ipo_release}")
+    # A fix for recent versions of MSVC (see the script), run at every
+    # configure like OpenXLSX's below.
+    execute_process(
+        COMMAND ${CMAKE_COMMAND} -P ${CMAKE_CURRENT_LIST_DIR}/patches/fltk.cmake
+        WORKING_DIRECTORY ${fltk_SOURCE_DIR}
+        COMMAND_ERROR_IS_FATAL ANY
+    )
 endif()
 
 FetchContent_Declare(
@@ -342,8 +349,8 @@ else()
     FetchContent_Declare(
         xz
         SYSTEM
-        URL https://github.com/tukaani-project/xz/releases/download/v5.8.4/xz-5.8.4.tar.gz
-        URL_HASH SHA256=0014c7886930454fe8bd4228665b51af55eeae560ea135c9c4cd33f55b2591d9
+        URL https://github.com/tukaani-project/xz/releases/download/v5.8.5/xz-5.8.5.tar.gz
+        URL_HASH SHA256=7393bd41ebac79c9817547f27b599a55db5574978f5902453f5a9e6665fec789
         DOWNLOAD_EXTRACT_TIMESTAMP TRUE
         EXCLUDE_FROM_ALL
     )
@@ -357,8 +364,8 @@ else()
     FetchContent_Declare(
         zstd
         SYSTEM
-        URL https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz
-        URL_HASH SHA256=eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3
+        URL https://github.com/facebook/zstd/releases/download/v1.6.0/zstd-1.6.0.tar.gz
+        URL_HASH SHA256=2ba599ae2a257976278e7e71e998433a387bfd18aa7b78678229fd5d84f5e9b8
         DOWNLOAD_EXTRACT_TIMESTAMP TRUE
         SOURCE_SUBDIR build/cmake
         EXCLUDE_FROM_ALL
@@ -416,8 +423,8 @@ set(EXPAT_ENABLE_INSTALL OFF)
 FetchContent_Declare(
     expat
     SYSTEM
-    URL https://github.com/libexpat/libexpat/releases/download/R_2_10_0/expat-2.10.0.tar.gz
-    URL_HASH SHA256=5466a341f9c692ef7a958a6881311be597f8e1ce345984cf78414f54793dea4c
+    URL https://github.com/libexpat/libexpat/releases/download/R_2_11_0/expat-2.11.0.tar.gz
+    URL_HASH SHA256=b3e3fcbb629e4d357a9cc0af5b146b85959bcf1cefe87e529d2c0a9234be737f
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     EXCLUDE_FROM_ALL
 )
