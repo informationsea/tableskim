@@ -54,7 +54,9 @@ jobs:
   # Built on the oldest supported distribution so the packages also run on
   # newer ones (Ubuntu 24.04 and Rocky Linux 10 both ship glibc 2.39). The
   # packages hold the GUI build only; the terminal UI alone comes as a ZIP
-  # (linux-zip).
+  # (linux-zip). The DEB and the RPM use the distribution's zlib, bzip2,
+  # liblzma, zstd and Expat, whose updates then reach TableSkim too; the
+  # ZIPs, which run on any distribution, keep the bundled copies.
   linux-deb:
     needs: check-version
     runs-on: ubuntu-24.04
@@ -70,7 +72,8 @@ jobs:
             libfontconfig1-dev libx11-dev libxext-dev libxft-dev libxinerama-dev \
             libxcursor-dev libxrender-dev libxfixes-dev libpango1.0-dev libcairo2-dev \
             libwayland-dev wayland-protocols libxkbcommon-dev libdbus-1-dev \
-            libgtk-3-dev libdecor-0-dev libgl1-mesa-dev libglu1-mesa-dev
+            libgtk-3-dev libdecor-0-dev libgl1-mesa-dev libglu1-mesa-dev \
+            zlib1g-dev libbz2-dev liblzma-dev libzstd-dev libexpat1-dev
       # The ccache CI saved on main (see ci.yml).
       - name: Restore ccache
         uses: actions/cache/restore@v4
@@ -84,7 +87,8 @@ jobs:
         run: ccache --zero-stats
       - name: Build, test and package
         run: |
-          cmake --preset release -DTABLESKIM_ENABLE_LTO=ON
+          cmake --preset release -DTABLESKIM_ENABLE_LTO=ON \
+            -DTABLESKIM_USE_SYSTEM_COMPRESSION=ON -DTABLESKIM_USE_SYSTEM_EXPAT=ON
           ./package.sh deb
       - name: Show ccache statistics
         run: ccache --show-stats
@@ -114,7 +118,8 @@ jobs:
             fontconfig-devel libX11-devel libXext-devel libXft-devel libXinerama-devel \
             libXcursor-devel libXrender-devel libXfixes-devel pango-devel cairo-devel \
             wayland-devel wayland-protocols-devel libxkbcommon-devel dbus-devel \
-            gtk3-devel libdecor-devel mesa-libGL-devel mesa-libGLU-devel
+            gtk3-devel libdecor-devel mesa-libGL-devel mesa-libGLU-devel \
+            zlib-devel bzip2-devel xz-devel libzstd-devel expat-devel
       - uses: actions/checkout@v4
       # The ccache CI saved on main (see ci.yml).
       - name: Restore ccache
@@ -129,7 +134,8 @@ jobs:
         run: ccache --zero-stats
       - name: Build, test and package
         run: |
-          cmake --preset release -DTABLESKIM_ENABLE_LTO=ON
+          cmake --preset release -DTABLESKIM_ENABLE_LTO=ON \
+            -DTABLESKIM_USE_SYSTEM_COMPRESSION=ON -DTABLESKIM_USE_SYSTEM_EXPAT=ON
           ./package.sh rpm
       - name: Show ccache statistics
         run: ccache --show-stats

@@ -403,25 +403,38 @@ else()
 endif()
 
 # XML parser for OpenDocument spreadsheets (.ods), which are streamed rather
-# than loaded whole. Static, with its symbols hidden (expat's default), so
-# that the system's libexpat, loaded by fontconfig, keeps its own.
-set(EXPAT_BUILD_TOOLS OFF)
-set(EXPAT_BUILD_EXAMPLES OFF)
-set(EXPAT_BUILD_TESTS OFF)
-set(EXPAT_BUILD_DOCS OFF)
-set(EXPAT_BUILD_FUZZERS OFF)
-set(EXPAT_BUILD_PKGCONFIG OFF)
-set(EXPAT_SHARED_LIBS OFF)
-set(EXPAT_ENABLE_INSTALL OFF)
-FetchContent_Declare(
-    expat
-    SYSTEM
-    URL https://github.com/libexpat/libexpat/releases/download/R_2_10_0/expat-2.10.0.tar.gz
-    URL_HASH SHA256=5466a341f9c692ef7a958a6881311be597f8e1ce345984cf78414f54793dea4c
-    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
-    EXCLUDE_FROM_ALL
-)
-FetchContent_MakeAvailable(expat)
+# than loaded whole. The system copy is supported on Linux only.
+if(UNIX AND NOT APPLE)
+    option(TABLESKIM_USE_SYSTEM_EXPAT "Use the system Expat instead of building the bundled copy" OFF)
+else()
+    set(TABLESKIM_USE_SYSTEM_EXPAT OFF)
+endif()
+
+if(TABLESKIM_USE_SYSTEM_EXPAT)
+    find_package(EXPAT REQUIRED)
+    # The name of the bundled copy's target.
+    add_library(expat::expat ALIAS EXPAT::EXPAT)
+else()
+    # Static, with its symbols hidden (expat's default), so that the system's
+    # libexpat, loaded by fontconfig, keeps its own.
+    set(EXPAT_BUILD_TOOLS OFF)
+    set(EXPAT_BUILD_EXAMPLES OFF)
+    set(EXPAT_BUILD_TESTS OFF)
+    set(EXPAT_BUILD_DOCS OFF)
+    set(EXPAT_BUILD_FUZZERS OFF)
+    set(EXPAT_BUILD_PKGCONFIG OFF)
+    set(EXPAT_SHARED_LIBS OFF)
+    set(EXPAT_ENABLE_INSTALL OFF)
+    FetchContent_Declare(
+        expat
+        SYSTEM
+        URL https://github.com/libexpat/libexpat/releases/download/R_2_10_0/expat-2.10.0.tar.gz
+        URL_HASH SHA256=5466a341f9c692ef7a958a6881311be597f8e1ce345984cf78414f54793dea4c
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+        EXCLUDE_FROM_ALL
+    )
+    FetchContent_MakeAvailable(expat)
+endif()
 
 # Regular expression search. RE2 needs Abseil, which is added first so that
 # RE2 uses these targets instead of looking for an installed Abseil.
