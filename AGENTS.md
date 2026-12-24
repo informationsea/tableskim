@@ -29,8 +29,8 @@ there so both frontends get them.
 
 All third-party dependencies (FLTK, DuckDB, SQLite, OpenXLSX, csv-parser,
 Catch2, FTXUI, CLI11, spdlog, zlib, bzip2, xz, zstd, expat, RE2, Abseil) are pulled with `FetchContent` in
-`cmake/Dependencies.cmake` and linked statically (OpenXLSX is patched at
-every configure by `cmake/patches/openxlsx.cmake`, which must leave patched
+`cmake/Dependencies.cmake` and linked statically (OpenXLSX and FLTK are patched at
+every configure by the scripts in `cmake/patches/`, which must leave patched
 files alone). Linux GUI builds also need system development packages for
 fontconfig, X11 and Wayland/Cairo/Pango; see [Building](README.md#building)
 for the Ubuntu installation commands and the TUI-only alternative.
