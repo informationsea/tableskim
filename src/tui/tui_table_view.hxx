@@ -98,6 +98,7 @@ private:
     int row_header_width_ = 0;
     std::vector<DrawnColumn> drawn_columns_;
     bool dragging_ = false;
+    std::optional<size_t> resizing_column_; // whose border in the header is being dragged
     std::chrono::steady_clock::time_point last_click_time_{};
     std::pair<size_t, size_t> last_click_cell_{SIZE_MAX, SIZE_MAX};
 
@@ -118,10 +119,13 @@ private:
     void moveCursor(long long rows, long long cols, bool extend);
     void setCursor(size_t row, size_t col, bool extend);
     std::optional<std::pair<size_t, size_t>> cellAt(int x, int y) const;
+    // The column whose right border in the header is at the position.
+    std::optional<size_t> borderAt(int x, int y) const;
     bool handleMouse(ftxui::Event &event);
     int maxColumnWidth() const; // the width of the screen, right of the row numbers
     int wantedColumnWidth(size_t column) const; // before the limits of the screen
     int columnWidth(size_t column) const;       // as drawn
+    void setColumnWidth(size_t column, int width);
     // Sets max_frozen_width_ so that the frozen columns fit the screen, with
     // room for those after them.
     void limitFrozenColumns();

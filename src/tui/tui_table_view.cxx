@@ -426,12 +426,18 @@ void TuiTableView::widenColumn(int delta)
 {
     if (!model_ || model_->columnCount() == 0)
         return;
+    setColumnWidth(cursor_col_, columnWidth(cursor_col_) + delta);
+}
+
+void TuiTableView::setColumnWidth(size_t column, int width)
+{
+    const int shown = columnWidth(column);
     // Already as wide as the screen allows: keep the width for a larger one.
-    if (delta > 0 && columnWidth(cursor_col_) < wantedColumnWidth(cursor_col_))
+    if (width == shown || (width > shown && shown < wantedColumnWidth(column)))
         return;
-    if (column_widths_.size() <= cursor_col_)
-        column_widths_.resize(cursor_col_ + 1, 0);
-    column_widths_[cursor_col_] = std::clamp(columnWidth(cursor_col_) + delta, MIN_COLUMN_WIDTH, maxColumnWidth());
+    if (column_widths_.size() <= column)
+        column_widths_.resize(column + 1, 0);
+    column_widths_[column] = std::clamp(width, MIN_COLUMN_WIDTH, maxColumnWidth());
 }
 
 Element TuiTableView::OnRender()
@@ -632,6 +638,18 @@ std::optional<std::pair<size_t, size_t>> TuiTableView::cellAt(int x, int y) cons
     return std::nullopt;
 }
 
+std::optional<size_t> TuiTableView::borderAt(int x, int y) const
+{
+    if (!box_.Contain(x, y) || y != box_.y_min)
+        return std::nullopt;
+    for (const DrawnColumn &drawn : drawn_columns_)
+    {
+        if (x - box_.x_min == drawn.x_max)
+            return drawn.column;
+    }
+    return std::nullopt;
+}
+
 bool TuiTableView::handleMouse(Event &event)
 {
     Mouse &mouse = event.mouse();
@@ -672,8 +690,26 @@ bool TuiTableView::handleMouse(Event &event)
     {
         const bool was_dragging = dragging_;
         dragging_ = false;
-        return was_dragging;
+        const bool was_resizing = resizing_column_.has_value();
+        resizing_column_.reset();
+        return was_dragging || was_resizing;
     }
+
+    if (resizing_column_ && mouse.motion == Mouse::Moved)
+    {
+        for (const DrawnColumn &drawn : drawn_columns_)
+        {
+            // The border follows the mouse.
+            if (drawn.column == *resizing_column_ && mouse.x - box_.x_min != drawn.x_max)
+            {
+                setColumnWidth(drawn.column, mouse.x - box_.x_min - drawn.x_min);
+                break;
+            }
+        }
+        return true;
+    }
+    // A press starts anew, also if the last release was not reported.
+    resizing_column_.reset();
 
     const auto cell = cellAt(mouse.x, mouse.y);
     if (mouse.motion == Mouse::Moved)
@@ -685,6 +721,15 @@ bool TuiTableView::handleMouse(Event &event)
     }
 
     // Pressed
+    if (const auto border = borderAt(mouse.x, mouse.y))
+    {
+        TakeFocus();
+        dragging_ = false;
+        resizing_column_ = border;
+        // The columns must not scroll under the mouse to show the cursor.
+        follow_cursor_ = false;
+        return true;
+    }
     if (!cell)
         return false;
     TakeFocus();

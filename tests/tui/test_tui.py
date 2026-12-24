@@ -185,6 +185,43 @@ class ColumnWidthTest(TuiTestCase):
         tui.wait_for(lambda screen: "R1C2" in status(tui) and "x… │ SEEN" in screen and "END" not in screen,
                      what="the cursor's column beside the other frozen one")
 
+    def drag(self, tui, start, end, y=0):
+        """Drags from column `start` to `end` of the screen's line y (SGR mouse reports, 1-based)."""
+        tui.type(f"\x1b[<0;{start + 1};{y + 1}M")
+        for x in range(start, end, 1 if end > start else -1):
+            tui.type(f"\x1b[<32;{x + 1};{y + 1}M")
+        tui.type(f"\x1b[<32;{end + 1};{y + 1}M\x1b[<0;{end + 1};{y + 1}m")
+
+    def test_dragging_a_border_in_the_header_resizes_the_column(self):
+        tui = self.run_tui(self.temp_file("drag.csv", "a,b\nabcdefghijklmnop,SEEN\nq,r\n"))
+        tui.wait_text("│ abcdefghijklmnop │ SEEN")
+        border = tui.line(1).index("│", 4)
+        self.drag(tui, border, border - 8)
+        tui.wait_text("│ abcdefg… │ SEEN")
+        self.drag(tui, border - 8, border + 5)
+        tui.wait_text("│ abcdefghijklmnop      │ SEEN")
+        self.assertIn("R1C1", status(tui))  # the cursor stays
+        self.drag(tui, border + 5, 0)  # past the column's own left edge
+        tui.wait_text("│ … │ SEEN")
+
+    def test_dragging_a_border_of_the_rows_selects_cells(self):
+        tui = self.run_tui(self.temp_file("drag.csv", "a,b\nabcdefghijklmnop,SEEN\nq,r\n"))
+        tui.wait_text("│ abcdefghijklmnop │ SEEN")
+        border = tui.line(1).index("│", 4)
+        self.drag(tui, border, border + 3, y=1)
+        tui.wait_for(lambda _: "(1×2)" in status(tui), what="the selection")
+        self.assertIn("│ abcdefghijklmnop │ SEEN", tui.text())
+
+    def test_dragging_a_border_does_not_scroll_to_the_cursor(self):
+        path = self.temp_file("scroll.csv", "a,b,c\n" + ",".join(ch * 36 for ch in "xyz") + "\n1,2,3\n")
+        tui = self.run_tui(path)
+        tui.wait_text("z" * 36)
+        tui.send("$")
+        tui.wait_for(lambda _: "R1C3" in status(tui), what="the cursor in the last column")
+        border = tui.line(1).index("│", 4)
+        self.drag(tui, border, border + 20)
+        tui.wait_text("│ " + "x" * 36 + " " * 21 + "│ y")
+
 
 class ChartNarrowingTest(TuiTestCase):
     def test_text_histogram_selects_a_bar_after_the_first(self):
