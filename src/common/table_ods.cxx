@@ -58,6 +58,17 @@ namespace
         std::string_view local;
     };
 
+    // Expat 2.9 replaced XML_GetCurrentLineNumber() by a 64-bit function; a
+    // Linux distribution's copy (TABLESKIM_USE_SYSTEM_EXPAT) can be older.
+    uint64_t currentLine(XML_Parser parser)
+    {
+#if XML_MAJOR_VERSION > 2 || (XML_MAJOR_VERSION == 2 && XML_MINOR_VERSION >= 9)
+        return XML_GetCurrentLineNumber64(parser);
+#else
+        return XML_GetCurrentLineNumber(parser);
+#endif
+    }
+
     XmlName splitName(const XML_Char *name)
     {
         const std::string_view full(name);
@@ -315,7 +326,7 @@ namespace
                 throw std::runtime_error(error_);
             throw std::runtime_error("Cannot read the ODS file: " +
                                      std::string(XML_ErrorString(XML_GetErrorCode(parser_))) + " at line " +
-                                     std::to_string(XML_GetCurrentLineNumber64(parser_)) + " of content.xml");
+                                     std::to_string(currentLine(parser_)) + " of content.xml");
         }
 
         template <typename F>

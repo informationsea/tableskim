@@ -36,9 +36,15 @@ fontconfig, X11 and Wayland/Cairo/Pango; see [Building](README.md#building)
 for the Ubuntu installation commands and the TUI-only alternative.
 On Linux, FLTK can optionally come from the system (FLTK ≥ 1.4 with its CMake
 config package) by configuring with `-DTABLESKIM_USE_SYSTEM_FLTK=ON`.
-Likewise `-DTABLESKIM_USE_SYSTEM_SQLITE=ON` and
-`-DTABLESKIM_USE_SYSTEM_COMPRESSION=ON` (zlib, bzip2, liblzma, zstd) use the
-system copies; each option is independent.
+Likewise `-DTABLESKIM_USE_SYSTEM_SQLITE=ON`,
+`-DTABLESKIM_USE_SYSTEM_COMPRESSION=ON` (zlib, bzip2, liblzma, zstd),
+`-DTABLESKIM_USE_SYSTEM_EXPAT=ON` and
+`-DTABLESKIM_USE_SYSTEM_IMAGE_LIBRARIES=ON` (libpng, libjpeg and zlib in the
+bundled FLTK) use the system copies; each option is independent. The
+released DEB and RPM, and CI's Ubuntu and Rocky Linux 10 builds, use all of
+these but FLTK's; the ZIPs keep the bundled copies, as they run on any
+distribution. The code must therefore build and pass its tests with the
+older versions there too (SQLite 3.45, Expat 2.6).
 `-DTABLESKIM_X11_ONLY=ON` builds the bundled FLTK without Wayland (still
 drawing with Cairo and Pango); the Linux ZIPs are built on Rocky Linux 8
 (glibc 2.28, so they run on older distributions too) both with Wayland and

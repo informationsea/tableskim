@@ -256,11 +256,19 @@ then always starts the terminal UI.
 
 On Linux, system libraries can be used instead of the bundled ones:
 
-| CMake option                            | Uses system copy of         |
-| --------------------------------------- | --------------------------- |
-| `-DTABLESKIM_USE_SYSTEM_FLTK=ON`        | FLTK (1.4 or newer)         |
-| `-DTABLESKIM_USE_SYSTEM_SQLITE=ON`      | SQLite                      |
-| `-DTABLESKIM_USE_SYSTEM_COMPRESSION=ON` | zlib, bzip2, liblzma, zstd  |
+| CMake option                                | Uses system copy of                          |
+| ------------------------------------------- | -------------------------------------------- |
+| `-DTABLESKIM_USE_SYSTEM_FLTK=ON`            | FLTK (1.4 or newer)                          |
+| `-DTABLESKIM_USE_SYSTEM_SQLITE=ON`          | SQLite                                       |
+| `-DTABLESKIM_USE_SYSTEM_COMPRESSION=ON`     | zlib, bzip2, liblzma, zstd                   |
+| `-DTABLESKIM_USE_SYSTEM_EXPAT=ON`           | Expat                                        |
+| `-DTABLESKIM_USE_SYSTEM_IMAGE_LIBRARIES=ON` | libpng, libjpeg and zlib in the bundled FLTK |
+
+The released `.deb` and `.rpm` are built with all of these but the first.
+They need `zlib1g-dev libbz2-dev liblzma-dev libzstd-dev libexpat1-dev
+libsqlite3-dev libpng-dev libjpeg-dev` on Ubuntu, or `zlib-devel bzip2-devel
+xz-devel libzstd-devel expat-devel sqlite-devel libpng-devel
+libjpeg-turbo-devel` on Rocky Linux.
 
 ### Web app (WebAssembly)
 
@@ -315,7 +323,21 @@ the build runs FLTK's `fluid` and the tests, so it is not cross-compiled.
 package.bat  [exe|zip|msix|all]        # Windows
 ```
 
-Packages are written to the release build directory. Pushing a tag such as
+Packages are written to the release build directory. To build a `.deb` or
+`.rpm` like the released ones, on the system's libraries (see
+[Linux / macOS](#linux--macos)), configure first:
+
+```sh
+cmake --preset release -DTABLESKIM_ENABLE_LTO=ON \
+  -DTABLESKIM_USE_SYSTEM_COMPRESSION=ON -DTABLESKIM_USE_SYSTEM_EXPAT=ON \
+  -DTABLESKIM_USE_SYSTEM_SQLITE=ON -DTABLESKIM_USE_SYSTEM_IMAGE_LIBRARIES=ON
+./package.sh deb
+```
+
+The options stay in `build/release/`; turn them `OFF` again before building
+a ZIP for other distributions.
+
+Pushing a tag such as
 `v0.1.0` builds packages for every platform with GitHub Actions and attaches
 them to a GitHub release:
 

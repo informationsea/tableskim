@@ -29,9 +29,11 @@ endif()
 # Without the GUI, FLTK is not needed at all.
 if(UNIX AND NOT APPLE AND TABLESKIM_BUILD_GUI)
     option(TABLESKIM_USE_SYSTEM_FLTK "Use the system FLTK (>= 1.4) instead of building the bundled copy" OFF)
+    option(TABLESKIM_USE_SYSTEM_IMAGE_LIBRARIES "Build the bundled FLTK on the system libpng, libjpeg and zlib instead of its own copies" OFF)
     option(TABLESKIM_X11_ONLY "Build the bundled FLTK for X11 only, without Wayland" OFF)
 else()
     set(TABLESKIM_USE_SYSTEM_FLTK OFF)
+    set(TABLESKIM_USE_SYSTEM_IMAGE_LIBRARIES OFF)
     set(TABLESKIM_X11_ONLY OFF)
 endif()
 if(TABLESKIM_X11_ONLY AND TABLESKIM_USE_SYSTEM_FLTK)
@@ -51,9 +53,15 @@ elseif(TABLESKIM_BUILD_GUI)
         GIT_SHALLOW TRUE
     )
 
-    set(FLTK_USE_SYSTEM_LIBJPEG OFF)
-    set(FLTK_USE_SYSTEM_LIBPNG OFF)
-    set(FLTK_USE_SYSTEM_ZLIB OFF)
+    if(TABLESKIM_USE_SYSTEM_IMAGE_LIBRARIES)
+        # FLTK falls back to its own copies silently: require them here.
+        find_package(JPEG REQUIRED)
+        find_package(PNG REQUIRED)
+        find_package(ZLIB REQUIRED)
+    endif()
+    set(FLTK_USE_SYSTEM_LIBJPEG ${TABLESKIM_USE_SYSTEM_IMAGE_LIBRARIES})
+    set(FLTK_USE_SYSTEM_LIBPNG ${TABLESKIM_USE_SYSTEM_IMAGE_LIBRARIES})
+    set(FLTK_USE_SYSTEM_ZLIB ${TABLESKIM_USE_SYSTEM_IMAGE_LIBRARIES})
     set(FLTK_BUILD_TEST OFF)
     set(FLTK_BUILD_GL OFF)
     set(FLTK_BUILD_FORMS OFF)
@@ -410,25 +418,38 @@ else()
 endif()
 
 # XML parser for OpenDocument spreadsheets (.ods), which are streamed rather
-# than loaded whole. Static, with its symbols hidden (expat's default), so
-# that the system's libexpat, loaded by fontconfig, keeps its own.
-set(EXPAT_BUILD_TOOLS OFF)
-set(EXPAT_BUILD_EXAMPLES OFF)
-set(EXPAT_BUILD_TESTS OFF)
-set(EXPAT_BUILD_DOCS OFF)
-set(EXPAT_BUILD_FUZZERS OFF)
-set(EXPAT_BUILD_PKGCONFIG OFF)
-set(EXPAT_SHARED_LIBS OFF)
-set(EXPAT_ENABLE_INSTALL OFF)
-FetchContent_Declare(
-    expat
-    SYSTEM
-    URL https://github.com/libexpat/libexpat/releases/download/R_2_11_0/expat-2.11.0.tar.gz
-    URL_HASH SHA256=b3e3fcbb629e4d357a9cc0af5b146b85959bcf1cefe87e529d2c0a9234be737f
-    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
-    EXCLUDE_FROM_ALL
-)
-FetchContent_MakeAvailable(expat)
+# than loaded whole. The system copy is supported on Linux only.
+if(UNIX AND NOT APPLE)
+    option(TABLESKIM_USE_SYSTEM_EXPAT "Use the system Expat instead of building the bundled copy" OFF)
+else()
+    set(TABLESKIM_USE_SYSTEM_EXPAT OFF)
+endif()
+
+if(TABLESKIM_USE_SYSTEM_EXPAT)
+    find_package(EXPAT REQUIRED)
+    # The name of the bundled copy's target.
+    add_library(expat::expat ALIAS EXPAT::EXPAT)
+else()
+    # Static, with its symbols hidden (expat's default), so that the system's
+    # libexpat, loaded by fontconfig, keeps its own.
+    set(EXPAT_BUILD_TOOLS OFF)
+    set(EXPAT_BUILD_EXAMPLES OFF)
+    set(EXPAT_BUILD_TESTS OFF)
+    set(EXPAT_BUILD_DOCS OFF)
+    set(EXPAT_BUILD_FUZZERS OFF)
+    set(EXPAT_BUILD_PKGCONFIG OFF)
+    set(EXPAT_SHARED_LIBS OFF)
+    set(EXPAT_ENABLE_INSTALL OFF)
+    FetchContent_Declare(
+        expat
+        SYSTEM
+        URL https://github.com/libexpat/libexpat/releases/download/R_2_11_0/expat-2.11.0.tar.gz
+        URL_HASH SHA256=b3e3fcbb629e4d357a9cc0af5b146b85959bcf1cefe87e529d2c0a9234be737f
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+        EXCLUDE_FROM_ALL
+    )
+    FetchContent_MakeAvailable(expat)
+endif()
 
 # Regular expression search. RE2 needs Abseil, which is added first so that
 # RE2 uses these targets instead of looking for an installed Abseil.

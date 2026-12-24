@@ -48,10 +48,12 @@ endfunction()
 
 tableskim_add_license("TableSkim" FILE ${CMAKE_CURRENT_SOURCE_DIR}/LICENSE)
 tableskim_add_license("FLTK" FETCH fltk FILE COPYING)
-# Libraries bundled inside FLTK (FLTK_USE_SYSTEM_* are OFF).
-tableskim_add_license("FLTK bundled: libpng" FETCH fltk FILE png/LICENSE)
-tableskim_add_license("FLTK bundled: libjpeg" FETCH fltk FILE jpeg/README)
-tableskim_add_license("FLTK bundled: zlib" FETCH fltk FILE zlib/README)
+# Libraries bundled inside FLTK.
+if(NOT TABLESKIM_USE_SYSTEM_IMAGE_LIBRARIES)
+    tableskim_add_license("FLTK bundled: libpng" FETCH fltk FILE png/LICENSE)
+    tableskim_add_license("FLTK bundled: libjpeg" FETCH fltk FILE jpeg/README)
+    tableskim_add_license("FLTK bundled: zlib" FETCH fltk FILE zlib/README)
+endif()
 # nanosvg is header-only; its license is the comment at the top of nanosvg.h.
 tableskim_add_license("FLTK bundled: nanosvg" FETCH fltk TEXT
 "Copyright (c) 2013-14 Mikko Mononen memon@inside.org

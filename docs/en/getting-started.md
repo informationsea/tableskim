@@ -6,8 +6,9 @@ To follow the manual, open `demo/examples/iris.csv` from [Example datasets](exam
 
 ## Installing
 
-TableSkim is distributed as native packages with all libraries built in, so
-nothing else needs to be installed.
+TableSkim is distributed as native packages, and nothing else needs to be
+installed by hand: the libraries are built in, except for common ones of the
+Linux distribution, which `apt` and `dnf` install with the `.deb` and `.rpm`.
 
 | Platform | Packages                                                               |
 | -------- | ---------------------------------------------------------------------- |
