@@ -122,8 +122,18 @@ class Tui:
                 os._exit(127)
         self.pid = pid
         self.fd = fd
-        fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", self.lines, self.columns, 0, 0))
-        os.kill(pid, signal.SIGWINCH)
+        self._set_window_size()
+
+    def _set_window_size(self):
+        fcntl.ioctl(self.fd, termios.TIOCSWINSZ, struct.pack("HHHH", self.lines, self.columns, 0, 0))
+        os.kill(self.pid, signal.SIGWINCH)
+
+    def resize(self, columns, lines=None):
+        """Resizes the terminal; the program draws its next frame for the new size."""
+        self.columns = columns
+        self.lines = lines or self.lines
+        self.screen.resize(self.lines, self.columns)
+        self._set_window_size()
 
     def close(self):
         if self.pid is not None and self.exit_status is None:
