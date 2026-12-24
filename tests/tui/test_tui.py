@@ -114,6 +114,48 @@ class FirstRowTest(TuiTestCase):
         tui.wait_text("First row: header if it looks like one (H: switch)")
 
 
+class ColumnWidthTest(TuiTestCase):
+    def open_text(self, text):
+        tui = self.run_tui(self.temp_file("long.csv", f"id,note,last\n1,{text},z\n2,b,z\n"))
+        tui.wait_text("2 rows")
+        return tui
+
+    def test_a_text_that_fits_the_screen_is_shown_whole(self):
+        text = "x" * 90 + "END"
+        self.open_text(text).wait_text(text)
+
+    def test_a_wide_text_longer_than_256_bytes_is_shown_whole(self):
+        text = "あ" * 95 + "終"  # 192 columns, 288 bytes
+        tui = self.run_tui(self.temp_file("wide.csv", f"id,note\n1,{text}\n2,b\n"))
+        tui.resize(220)
+        # pyte keeps an empty cell after each wide character.
+        tui.wait_for(lambda screen: text in screen.replace(" ", ""), what="the whole text")
+
+    def test_a_column_is_at_most_as_wide_as_the_screen(self):
+        tui = self.open_text("x" * 500)
+        tui.send("right")  # scrolls "note" to the left edge
+
+        def fills(columns):
+            # Row number "1 ", separator, " xxx… " and the separator at the screen's edge.
+            row = "1 │ " + "x" * (columns - 7) + "… │"
+            return lambda screen: row in screen.split("\n")
+
+        tui.wait_for(fills(120), what="the column as wide as the screen")
+        tui.send(">", ">")
+        tui.send("<")
+        tui.wait_for(lambda screen: "x" * 111 + "… │" in screen and "x" * 112 not in screen,
+                     what="the column narrowed from the screen's width")
+
+    def test_the_limit_follows_the_size_of_the_terminal(self):
+        tui = self.open_text("x" * 500)
+        tui.send("right")
+        for columns in (120, 60, 200):
+            if columns != tui.columns:
+                tui.resize(columns)
+            row = "1 │ " + "x" * (columns - 7) + "… │"
+            tui.wait_for(lambda screen: row in screen.split("\n"), what=f"the column {columns} wide")
+
+
 class ChartNarrowingTest(TuiTestCase):
     def test_text_histogram_selects_a_bar_after_the_first(self):
         path = self.temp_file("kinds.csv", "kind\na\na\na\nb\n")

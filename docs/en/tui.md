@@ -77,6 +77,9 @@ Press `?` (or `F1`) at any time for the list of keys.
 | `Esc`                                | Clear the selection; while exporting or converting, cancel it instead |
 | `<` / `>`                            | Narrow / widen the column      |
 
+Columns are as wide as their contents, up to the width of the screen; a longer
+text is cut with `…` (press `Enter` to read all of it in the sidebar).
+
 The mouse also works: click a cell to move the cursor, double-click to show
 the cell in the sidebar, use the wheel to scroll, and click a sheet tab to
 switch sheets.

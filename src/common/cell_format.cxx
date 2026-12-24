@@ -423,7 +423,7 @@ int fittingColumnWidth(TableModel &model, size_t column, const ColumnWidthMetric
     {
         const CellRef cell = model.peek(r, column);
         if (cell.state == CellState::Ready)
-            width = std::max(width, metrics.measure(cellDisplayText(*cell.value)) + metrics.cell_padding);
+            width = std::max(width, metrics.measure(cellDisplayText(*cell.value, metrics.max_text_bytes)) + metrics.cell_padding);
     }
     return std::clamp(width, metrics.min_width, metrics.max_width);
 }

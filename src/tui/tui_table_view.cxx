@@ -18,8 +18,12 @@ namespace
     // Widths include one space on each side of the text.
     const int CELL_PADDING = 2;
     const int MIN_COLUMN_WIDTH = 3;
-    const int MAX_AUTO_COLUMN_WIDTH = 42;
-    const int MAX_COLUMN_WIDTH = 400;
+    // Columns are drawn no wider than the screen (maxColumnWidth()); this only
+    // bounds how much of a long text is measured.
+    const int MAX_COLUMN_WIDTH = 1000;
+    // Bytes of UTF-8 text that fill a terminal column, at most (without
+    // combining characters).
+    const size_t MAX_BYTES_PER_COLUMN = 4;
     // " ▲" after a sorted column's name.
     const int SORT_INDICATOR_WIDTH = 2;
     // " ▿" after a filtered column's name; columns are not widened for it.
@@ -153,16 +157,25 @@ void TuiTableView::autosizeColumns()
         .header_padding = CELL_PADDING + TYPE_MARK_WIDTH + SORT_INDICATOR_WIDTH,
         .cell_padding = CELL_PADDING,
         .min_width = MIN_COLUMN_WIDTH,
-        .max_width = MAX_AUTO_COLUMN_WIDTH,
+        .max_width = MAX_COLUMN_WIDTH,
+        .max_text_bytes = MAX_COLUMN_WIDTH * MAX_BYTES_PER_COLUMN,
     };
     for (size_t c = sized_columns_; c < column_count; ++c)
         column_widths_[c] = fittingColumnWidth(*model_, c, metrics);
     sized_columns_ = column_count;
 }
 
+int TuiTableView::maxColumnWidth() const
+{
+    // Leaves room for the separator after the column.
+    return body_width_ > 0 ? std::clamp(body_width_ - 1, MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH) : MAX_COLUMN_WIDTH;
+}
+
 int TuiTableView::columnWidth(size_t column) const
 {
-    return column < column_widths_.size() && column_widths_[column] > 0 ? column_widths_[column] : DEFAULT_COLUMN_WIDTH;
+    const int width =
+        column < column_widths_.size() && column_widths_[column] > 0 ? column_widths_[column] : DEFAULT_COLUMN_WIDTH;
+    return std::min(width, maxColumnWidth());
 }
 
 TuiTableView::ScrollPosition TuiTableView::scrollPosition() const
@@ -393,7 +406,7 @@ void TuiTableView::widenColumn(int delta)
         return;
     if (column_widths_.size() <= cursor_col_)
         column_widths_.resize(cursor_col_ + 1, 0);
-    column_widths_[cursor_col_] = std::clamp(columnWidth(cursor_col_) + delta, MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH);
+    column_widths_[cursor_col_] = std::clamp(columnWidth(cursor_col_) + delta, MIN_COLUMN_WIDTH, maxColumnWidth());
 }
 
 Element TuiTableView::OnRender()
@@ -427,6 +440,7 @@ Element TuiTableView::renderGrid(const Box &box)
     body_rows_ = std::max(height - 1, 1);
     row_header_width_ = digitCount(rows) + 1;
     const int body_width = std::max(width - row_header_width_ - 1, 1);
+    body_width_ = body_width;
 
     if (follow_cursor_)
         scrollCursorIntoView(body_width);
@@ -525,13 +539,14 @@ Element TuiTableView::renderGrid(const Box &box)
         {
             const DrawnColumn &drawn = drawn_columns_[index];
             const int w = columnWidth(drawn.column);
+            const size_t max_bytes = static_cast<size_t>(w) * MAX_BYTES_PER_COLUMN;
             const CellRef cell = model_->peek(r, drawn.column);
             std::string content;
             Decorator style = nothing;
             switch (cell.state)
             {
             case CellState::Ready:
-                content = fitText(cellDisplayText(*cell.value, 256, formats_.find(drawn.column)), w - CELL_PADDING,
+                content = fitText(cellDisplayText(*cell.value, max_bytes, formats_.find(drawn.column)), w - CELL_PADDING,
                                   isNumericCell(*cell.value) ? TextAlign::Right : TextAlign::Left);
                 break;
             case CellState::Loading:
