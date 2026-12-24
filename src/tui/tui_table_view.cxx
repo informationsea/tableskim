@@ -18,8 +18,12 @@ namespace
     // Widths include one space on each side of the text.
     const int CELL_PADDING = 2;
     const int MIN_COLUMN_WIDTH = 3;
-    const int MAX_AUTO_COLUMN_WIDTH = 42;
-    const int MAX_COLUMN_WIDTH = 400;
+    // Columns are drawn no wider than the screen (maxColumnWidth()); this only
+    // bounds how much of a long text is measured.
+    const int MAX_COLUMN_WIDTH = 1000;
+    // Bytes of UTF-8 text that fill a terminal column, at most (without
+    // combining characters).
+    const size_t MAX_BYTES_PER_COLUMN = 4;
     // " ▲" after a sorted column's name.
     const int SORT_INDICATOR_WIDTH = 2;
     // " ▿" after a filtered column's name; columns are not widened for it.
@@ -153,16 +157,46 @@ void TuiTableView::autosizeColumns()
         .header_padding = CELL_PADDING + TYPE_MARK_WIDTH + SORT_INDICATOR_WIDTH,
         .cell_padding = CELL_PADDING,
         .min_width = MIN_COLUMN_WIDTH,
-        .max_width = MAX_AUTO_COLUMN_WIDTH,
+        .max_width = MAX_COLUMN_WIDTH,
+        .max_text_bytes = MAX_COLUMN_WIDTH * MAX_BYTES_PER_COLUMN,
     };
     for (size_t c = sized_columns_; c < column_count; ++c)
         column_widths_[c] = fittingColumnWidth(*model_, c, metrics);
     sized_columns_ = column_count;
 }
 
-int TuiTableView::columnWidth(size_t column) const
+int TuiTableView::maxColumnWidth() const
+{
+    // Leaves room for the separator after the column.
+    return body_width_ > 0 ? std::clamp(body_width_ - 1, MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH) : MAX_COLUMN_WIDTH;
+}
+
+int TuiTableView::wantedColumnWidth(size_t column) const
 {
     return column < column_widths_.size() && column_widths_[column] > 0 ? column_widths_[column] : DEFAULT_COLUMN_WIDTH;
+}
+
+int TuiTableView::columnWidth(size_t column) const
+{
+    const int width = std::min(wantedColumnWidth(column), maxColumnWidth());
+    return column < frozen_ ? std::min(width, max_frozen_width_) : width;
+}
+
+void TuiTableView::limitFrozenColumns()
+{
+    max_frozen_width_ = maxColumnWidth();
+    const size_t cols = model_ ? model_->columnCount() : 0;
+    size_t scrolled = frozen_;
+    while (scrolled < cols && hidden_.contains(scrolled))
+        ++scrolled;
+    if (body_width_ <= 0 || frozen_ == 0)
+        return;
+    // Room for a column of the default width and its separator, if any column
+    // is shown after the frozen ones.
+    const int available = body_width_ - (scrolled < cols ? DEFAULT_COLUMN_WIDTH + 1 : 0);
+    // The widest columns give way first.
+    while (max_frozen_width_ > MIN_COLUMN_WIDTH && frozenWidth() > available)
+        --max_frozen_width_;
 }
 
 TuiTableView::ScrollPosition TuiTableView::scrollPosition() const
@@ -280,6 +314,7 @@ void TuiTableView::freezeColumns(size_t count)
     if (count < frozen_)
         left_col_ = std::min(left_col_, count);
     frozen_ = count;
+    limitFrozenColumns();
     follow_cursor_ = true;
 }
 
@@ -391,9 +426,18 @@ void TuiTableView::widenColumn(int delta)
 {
     if (!model_ || model_->columnCount() == 0)
         return;
-    if (column_widths_.size() <= cursor_col_)
-        column_widths_.resize(cursor_col_ + 1, 0);
-    column_widths_[cursor_col_] = std::clamp(columnWidth(cursor_col_) + delta, MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH);
+    setColumnWidth(cursor_col_, columnWidth(cursor_col_) + delta);
+}
+
+void TuiTableView::setColumnWidth(size_t column, int width)
+{
+    const int shown = columnWidth(column);
+    // Already as wide as the screen allows: keep the width for a larger one.
+    if (width == shown || (width > shown && shown < wantedColumnWidth(column)))
+        return;
+    if (column_widths_.size() <= column)
+        column_widths_.resize(column + 1, 0);
+    column_widths_[column] = std::clamp(width, MIN_COLUMN_WIDTH, maxColumnWidth());
 }
 
 Element TuiTableView::OnRender()
@@ -427,6 +471,8 @@ Element TuiTableView::renderGrid(const Box &box)
     body_rows_ = std::max(height - 1, 1);
     row_header_width_ = digitCount(rows) + 1;
     const int body_width = std::max(width - row_header_width_ - 1, 1);
+    body_width_ = body_width;
+    limitFrozenColumns();
 
     if (follow_cursor_)
         scrollCursorIntoView(body_width);
@@ -525,13 +571,14 @@ Element TuiTableView::renderGrid(const Box &box)
         {
             const DrawnColumn &drawn = drawn_columns_[index];
             const int w = columnWidth(drawn.column);
+            const size_t max_bytes = static_cast<size_t>(w) * MAX_BYTES_PER_COLUMN;
             const CellRef cell = model_->peek(r, drawn.column);
             std::string content;
             Decorator style = nothing;
             switch (cell.state)
             {
             case CellState::Ready:
-                content = fitText(cellDisplayText(*cell.value, 256, formats_.find(drawn.column)), w - CELL_PADDING,
+                content = fitText(cellDisplayText(*cell.value, max_bytes, formats_.find(drawn.column)), w - CELL_PADDING,
                                   isNumericCell(*cell.value) ? TextAlign::Right : TextAlign::Left);
                 break;
             case CellState::Loading:
@@ -591,6 +638,18 @@ std::optional<std::pair<size_t, size_t>> TuiTableView::cellAt(int x, int y) cons
     return std::nullopt;
 }
 
+std::optional<size_t> TuiTableView::borderAt(int x, int y) const
+{
+    if (!box_.Contain(x, y) || y != box_.y_min)
+        return std::nullopt;
+    for (const DrawnColumn &drawn : drawn_columns_)
+    {
+        if (x - box_.x_min == drawn.x_max)
+            return drawn.column;
+    }
+    return std::nullopt;
+}
+
 bool TuiTableView::handleMouse(Event &event)
 {
     Mouse &mouse = event.mouse();
@@ -631,8 +690,26 @@ bool TuiTableView::handleMouse(Event &event)
     {
         const bool was_dragging = dragging_;
         dragging_ = false;
-        return was_dragging;
+        const bool was_resizing = resizing_column_.has_value();
+        resizing_column_.reset();
+        return was_dragging || was_resizing;
     }
+
+    if (resizing_column_ && mouse.motion == Mouse::Moved)
+    {
+        for (const DrawnColumn &drawn : drawn_columns_)
+        {
+            // The border follows the mouse.
+            if (drawn.column == *resizing_column_ && mouse.x - box_.x_min != drawn.x_max)
+            {
+                setColumnWidth(drawn.column, mouse.x - box_.x_min - drawn.x_min);
+                break;
+            }
+        }
+        return true;
+    }
+    // A press starts anew, also if the last release was not reported.
+    resizing_column_.reset();
 
     const auto cell = cellAt(mouse.x, mouse.y);
     if (mouse.motion == Mouse::Moved)
@@ -644,6 +721,15 @@ bool TuiTableView::handleMouse(Event &event)
     }
 
     // Pressed
+    if (const auto border = borderAt(mouse.x, mouse.y))
+    {
+        TakeFocus();
+        dragging_ = false;
+        resizing_column_ = border;
+        // The columns must not scroll under the mouse to show the cursor.
+        follow_cursor_ = false;
+        return true;
+    }
     if (!cell)
         return false;
     TakeFocus();

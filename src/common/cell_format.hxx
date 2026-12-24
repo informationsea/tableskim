@@ -145,6 +145,7 @@ struct ColumnWidthMetrics
     int min_width = 0;
     int max_width = 0;
     size_t sample_rows = 100;
+    size_t max_text_bytes = 256; // of each cell's text (cellDisplayText())
 };
 
 // Width that fits the column header and the loaded cells among the first

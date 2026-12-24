@@ -63,6 +63,7 @@ private:
     Subscription subscription_;
     std::shared_ptr<UpdateToken> token_;
 
+    // As fitted or set by the user; columnWidth() limits them to the screen.
     std::vector<int> column_widths_;
     HiddenColumns hidden_; // skipped when drawing and moving the cursor
     ColumnFormats formats_;
@@ -92,9 +93,12 @@ private:
     // Layout of the last frame.
     ftxui::Box box_;
     int body_rows_ = 0;
+    int body_width_ = 0; // right of the row numbers; 0 before the first frame
+    int max_frozen_width_ = 0; // of each frozen column
     int row_header_width_ = 0;
     std::vector<DrawnColumn> drawn_columns_;
     bool dragging_ = false;
+    std::optional<size_t> resizing_column_; // whose border in the header is being dragged
     std::chrono::steady_clock::time_point last_click_time_{};
     std::pair<size_t, size_t> last_click_cell_{SIZE_MAX, SIZE_MAX};
 
@@ -115,8 +119,16 @@ private:
     void moveCursor(long long rows, long long cols, bool extend);
     void setCursor(size_t row, size_t col, bool extend);
     std::optional<std::pair<size_t, size_t>> cellAt(int x, int y) const;
+    // The column whose right border in the header is at the position.
+    std::optional<size_t> borderAt(int x, int y) const;
     bool handleMouse(ftxui::Event &event);
-    int columnWidth(size_t column) const;
+    int maxColumnWidth() const; // the width of the screen, right of the row numbers
+    int wantedColumnWidth(size_t column) const; // before the limits of the screen
+    int columnWidth(size_t column) const;       // as drawn
+    void setColumnWidth(size_t column, int width);
+    // Sets max_frozen_width_ so that the frozen columns fit the screen, with
+    // room for those after them.
+    void limitFrozenColumns();
     ftxui::Element renderGrid(const ftxui::Box &box);
 
 public:

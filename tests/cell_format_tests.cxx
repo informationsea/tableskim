@@ -152,6 +152,10 @@ TEST_CASE("rangeToTsv and fittingColumnWidth")
     CHECK(fittingColumnWidth(*model, 0, metrics) == 6);  // "alpha" + 1 > "name" + 2
     CHECK(fittingColumnWidth(*model, 1, metrics) == 7);  // "value" + 2
     CHECK(fittingColumnWidth(*model, 2, metrics) == 10); // clamped
+    metrics.max_width = 100;
+    CHECK(fittingColumnWidth(*model, 2, metrics) == 19); // "a much longer note" + 1
+    metrics.max_text_bytes = 6;
+    CHECK(fittingColumnWidth(*model, 2, metrics) == 10); // "a much…" (9 bytes) + 1
     metrics.sample_rows = 1;
     CHECK(fittingColumnWidth(*model, 2, metrics) == 6); // "note" + 2; row 1 is not sampled
 
