@@ -177,6 +177,14 @@ class ColumnWidthTest(TuiTestCase):
         tui.wait_for(lambda screen: "x… │ y" in screen and "y… ┃ SEEN" in screen,
                      what="the third column on a smaller screen")
 
+    def test_frozen_columns_share_the_screen_when_the_others_are_hidden(self):
+        path = self.temp_file("frozen.csv", f"a,b,c\n{'x' * 500},SEEN,END\n1,2,3\n")
+        tui = self.run_tui(path)
+        tui.wait_text("2 rows")
+        tui.send("right", "|", "right", "x")  # freezes "a" and "b", hides "c"
+        tui.wait_for(lambda screen: "R1C2" in status(tui) and "x… │ SEEN" in screen and "END" not in screen,
+                     what="the cursor's column beside the other frozen one")
+
 
 class ChartNarrowingTest(TuiTestCase):
     def test_text_histogram_selects_a_bar_after_the_first(self):

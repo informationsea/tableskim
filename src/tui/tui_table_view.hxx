@@ -122,7 +122,8 @@ private:
     int maxColumnWidth() const; // the width of the screen, right of the row numbers
     int wantedColumnWidth(size_t column) const; // before the limits of the screen
     int columnWidth(size_t column) const;       // as drawn
-    // Sets max_frozen_width_ so that the columns after the frozen ones stay in view.
+    // Sets max_frozen_width_ so that the frozen columns fit the screen, with
+    // room for those after them.
     void limitFrozenColumns();
     ftxui::Element renderGrid(const ftxui::Box &box);
 

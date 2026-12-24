@@ -189,10 +189,11 @@ void TuiTableView::limitFrozenColumns()
     size_t scrolled = frozen_;
     while (scrolled < cols && hidden_.contains(scrolled))
         ++scrolled;
-    if (body_width_ <= 0 || frozen_ == 0 || scrolled >= cols)
+    if (body_width_ <= 0 || frozen_ == 0)
         return;
-    // Room for a column of the default width and its separator.
-    const int available = body_width_ - DEFAULT_COLUMN_WIDTH - 1;
+    // Room for a column of the default width and its separator, if any column
+    // is shown after the frozen ones.
+    const int available = body_width_ - (scrolled < cols ? DEFAULT_COLUMN_WIDTH + 1 : 0);
     // The widest columns give way first.
     while (max_frozen_width_ > MIN_COLUMN_WIDTH && frozenWidth() > available)
         --max_frozen_width_;
