@@ -226,8 +226,12 @@ read their header comments before changing anything in `src/common/`.
   them. The UIs check `filterError()` before applying a filter. Formats DuckDB reads
   natively reuse it through `openDuckDbRelations()` (see `table_parquet.cxx`
   and `table_json.cxx`). Their DuckDB extensions are linked statically:
-  add new ones to `BUILD_EXTENSIONS` and the link lists in
-  `cmake/Dependencies.cmake`, since autoloading is off.
+  add new ones to `BUILD_EXTENSIONS` and `TABLESKIM_DUCKDB_EXTENSIONS` in
+  `cmake/Dependencies.cmake`, since autoloading is off, and call
+  `registerDuckDbExtensions()` before opening a `duckdb::DuckDB`. When
+  updating DuckDB, look for new virtual functions of `LocalFileSystem` that
+  change files by path: `ProtectedFileSystem` must override them, or SQL
+  could write files.
 - The ODS backend (`table_ods.cxx`) streams `content.xml` out of the ZIP
   archive (`ZipArchive` / `ZipEntryReader` in `zip_reader.{hxx,cxx}`, on
   zlib) into expat, never holding the document: the `DataSource`

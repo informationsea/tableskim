@@ -88,7 +88,8 @@ What is written:
 - Each column gets the narrowest type every value fits: integer, decimal,
   boolean, date, timestamp, or text. Empty cells become NULL in typed
   columns.
-- A DuckDB file holds one table named after the source file.
+- A DuckDB file holds one table named after the source file. DuckDB 1.0 and
+  later can open it.
 
 As for exports, the conversion can be cancelled, and the target file is
 replaced only when it is complete. The source file itself cannot be chosen

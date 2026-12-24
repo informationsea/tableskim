@@ -11,6 +11,7 @@
 #include <vector>
 
 #include <duckdb.hpp>
+#include <duckdb/common/vector/flat_vector.hpp>
 
 #include "decompress.hxx"
 #include "file_util.hxx"
@@ -97,15 +98,16 @@ namespace
         if (result->HasError())
             throw std::runtime_error(result->GetError());
         const size_t stride = 1 + std::size(candidates);
-        if (result->RowCount() == 0)
+        const auto rows = result->Collection().GetRows();
+        if (rows.empty())
             return types;
         for (size_t i = 0; i < columns.size(); ++i)
         {
-            if (!result->GetValue(i * stride, 0).GetValue<bool>())
+            if (!rows.GetValue(i * stride, 0).GetValue<bool>())
                 continue;
             for (size_t c = 0; c < std::size(candidates); ++c)
             {
-                const duckdb::Value fits = result->GetValue(i * stride + 1 + c, 0);
+                const duckdb::Value fits = rows.GetValue(i * stride + 1 + c, 0);
                 if (!fits.IsNull() && fits.GetValue<bool>())
                 {
                     types[i] = candidates[c].type;
@@ -214,6 +216,7 @@ namespace
     public:
         Staging(size_t width, std::stop_token stop) : cleanup_{duckDbTempDirectory()}, stop_(stop)
         {
+            registerDuckDbExtensions();
             duckdb::DBConfig config;
             config.SetOptionByName("autoinstall_known_extensions", duckdb::Value::BOOLEAN(false));
             config.SetOptionByName("temp_directory", duckdb::Value(utf8String(cleanup_.directory)));
@@ -557,16 +560,18 @@ namespace
             cells.assign(header_names.begin(), header_names.end());
             writer.addRow(cells);
         }
-        auto result = staging->connection().SendQuery(select);
-        if (result->HasError())
+        // Streamed: the whole result is never held in memory.
+        auto submitted = staging->connection().Submit(select);
+        if (submitted->HasError())
         {
             if (stop.stop_requested())
                 return std::nullopt;
-            throw std::runtime_error(result->GetError());
+            throw std::runtime_error(submitted->GetError());
         }
+        duckdb::QueryResultStream<> result(std::move(submitted));
         while (!stop.stop_requested())
         {
-            auto chunk = result->Fetch();
+            auto chunk = result.Fetch();
             if (!chunk || chunk->size() == 0)
                 break;
             chunk->Flatten();
@@ -580,8 +585,8 @@ namespace
         }
         if (stop.stop_requested())
             return std::nullopt;
-        if (result->HasError())
-            throw std::runtime_error(result->GetError());
+        if (result.HasError())
+            throw std::runtime_error(result.GetError());
         writer.finish();
         return rows;
     }
@@ -664,7 +669,8 @@ std::optional<size_t> exportTextFile(const std::filesystem::path &source, const 
     }
     else
     {
-        staging.run("ATTACH " + quoteSqlString(utf8String(partial)) + " AS export_target");
+        // The format of DuckDB 1.0, so that older versions can open the file too.
+        staging.run("ATTACH " + quoteSqlString(utf8String(partial)) + " AS export_target (STORAGE_VERSION 'v1.0.0')");
         staging.run("CREATE TABLE export_target.main." + quoteSqlIdentifier(exportTableName(source)) + " AS " + select);
         // Checkpoints and closes the file, so that it is complete without a WAL.
         staging.run("DETACH export_target");
