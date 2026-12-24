@@ -2,6 +2,7 @@
 #include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
 
+#include <array>
 #include <filesystem>
 #include <fstream>
 #include <future>
@@ -39,10 +40,11 @@ namespace
                                                                     ExportFormat format = ExportFormat::Parquet,
                                                                     const std::string &table = {})
     {
+        registerDuckDbExtensions();
         duckdb::DuckDB db(nullptr);
         duckdb::Connection conn(db);
         const std::string literal = quoteSqlString(utf8String(path));
-        std::unique_ptr<duckdb::MaterializedQueryResult> result;
+        std::unique_ptr<duckdb::QueryResult> result;
         if (format == ExportFormat::Parquet)
             result = conn.Query("DESCRIBE SELECT * FROM read_parquet(" + literal + ")");
         else
@@ -50,14 +52,14 @@ namespace
             REQUIRE_FALSE(conn.Query("ATTACH " + literal + " AS f (READ_ONLY)")->HasError());
             auto tables = conn.Query("SELECT table_name FROM duckdb_tables() WHERE database_name = 'f'");
             REQUIRE(tables->RowCount() == 1);
-            CHECK(tables->GetValue(0, 0).ToString() == table);
+            CHECK(tables->Collection().GetValue(0, 0).ToString() == table);
             result = conn.Query("DESCRIBE f.main.\"" + table + "\"");
         }
         INFO(result->GetError());
         REQUIRE_FALSE(result->HasError());
         std::vector<std::pair<std::string, std::string>> schema;
         for (size_t i = 0; i < result->RowCount(); ++i)
-            schema.emplace_back(result->GetValue(0, i).ToString(), result->GetValue(1, i).ToString());
+            schema.emplace_back(result->Collection().GetValue(0, i).ToString(), result->Collection().GetValue(1, i).ToString());
         return schema;
     }
 
@@ -308,6 +310,25 @@ TEST_CASE("exportTextFile: only text files")
     CHECK_THROWS(exportTextFile(kDemoData / "normal.xlsx", tempFile("excel.parquet"), ExportFormat::Parquet, {}));
 }
 
+TEST_CASE("exportTextFile: a DuckDB export opens in DuckDB 1.x")
+{
+    const auto target = tempFile("storage-version.duckdb");
+    REQUIRE(exportTextFile(kDemoData / "normal.csv", target, ExportFormat::DuckDb, {}));
+    // The file header: a checksum (8 bytes), "DUCK" and the storage version as
+    // a little-endian 64-bit number. DuckDB 1.0 reads 64; 2.0 writes 69 by default.
+    std::array<unsigned char, 20> header{};
+    {
+        std::ifstream in(target, std::ios::binary);
+        REQUIRE(in.read(reinterpret_cast<char *>(header.data()), header.size()));
+    }
+    CHECK(std::string(header.begin() + 8, header.begin() + 12) == "DUCK");
+    uint64_t version = 0;
+    for (size_t i = 0; i < 8; ++i)
+        version |= static_cast<uint64_t>(header[12 + i]) << (8 * i);
+    CHECK(version == 64);
+    std::filesystem::remove(target);
+}
+
 TEST_CASE("exportTextFile: a DuckDB export replaces an existing database")
 {
     const auto target = tempFile("replace.duckdb");
@@ -526,6 +547,7 @@ TEST_CASE("exportView: typed sources keep their types")
     REQUIRE(exportView(model, parquet, ViewExportFormat::Parquet));
     CHECK(fileTexts(parquet) == expected);
     {
+        registerDuckDbExtensions();
         duckdb::DuckDB db(nullptr);
         duckdb::Connection conn(db);
         const std::string literal = quoteSqlString(utf8String(parquet));
@@ -541,9 +563,9 @@ TEST_CASE("exportView: typed sources keep their types")
         // reads them as (e.g. TIME as text).
         for (size_t i = 0; i < original->RowCount(); ++i)
         {
-            const std::string type = original->GetValue(1, i).ToString();
+            const std::string type = original->Collection().GetValue(1, i).ToString();
             if (type == "DATE" || type == "TIMESTAMP" || type == "BIGINT")
-                CHECK(exported->GetValue(1, i).ToString() == type);
+                CHECK(exported->Collection().GetValue(1, i).ToString() == type);
         }
     }
 

@@ -1,4 +1,4 @@
-SET(DUCKDB_VERSION 1.5.6)
+SET(DUCKDB_VERSION 2.0.1)
 
 include(FetchContent)
 
@@ -101,7 +101,7 @@ FetchContent_Declare(
     duckdb
     SYSTEM
     GIT_REPOSITORY https://github.com/duckdb/duckdb.git
-    GIT_TAG 069cc9f9b5be802405797faecc284961b07c70ef # v1.5.6
+    GIT_TAG 8d78114e90a53823803660bf821f6073ac87da8c # v2.0.1
     GIT_SHALLOW TRUE
 )
 
@@ -112,6 +112,17 @@ set(EXTENSION_STATIC_BUILD ON)
 # In-tree extensions besides the default core_functions and parquet:
 # read_json() for JSON / NDJSON files.
 set(BUILD_EXTENSIONS json)
+set(TABLESKIM_DUCKDB_EXTENSIONS core_functions parquet json)
+list(JOIN TABLESKIM_DUCKDB_EXTENSIONS " " tableskim_duckdb_extensions)
+set(STATICALLY_LINK_EXTENSIONS "${tableskim_duckdb_extensions}" CACHE STRING "" FORCE)
+# Built by default since DuckDB 2.0, but not used.
+set(SKIP_EXTENSIONS icu CACHE STRING "" FORCE)
+# No extension is ever downloaded or loaded from a file.
+set(ENABLE_EXTENSION_LOAD OFF CACHE BOOL "" FORCE)
+set(ENABLE_BUILTIN_HTTPLIB OFF CACHE BOOL "" FORCE)
+# The default, CLI, compiles for x86-64-v3: the packages would not run on
+# processors without AVX2.
+set(DUCKDB_OPTIMIZATION_PROFILE NONE CACHE STRING "" FORCE)
 # DuckDB takes its version from `git describe --tags` and falls back to v0.0.1
 # when it fails, as it does in a shallow clone that has not fetched the tag
 # (the clone at the pinned commit has it, but this does not rely on it).
@@ -158,35 +169,21 @@ if(MSVC)
     tableskim_use_dynamic_msvc_runtime(${duckdb_SOURCE_DIR})
 endif()
 
-# duckdb_static does not link the built-in extensions by itself
-# (only the shared "duckdb" target does), so bundle them here.
-# duckdb_static also calls into the loader (LoadAllExtensions), so declare
-# that dependency on duckdb_static itself; CMake then repeats the cyclic static
-# libraries on the link line as single-pass linkers (GNU ld) require.
-target_link_libraries(duckdb_static INTERFACE duckdb_generated_extension_loader)
-target_link_libraries(duckdb_generated_extension_loader INTERFACE
-    core_functions_extension
-    parquet_extension
-    json_extension
-)
+# duckdb_static does not know the extensions linked with it: DuckDB generates
+# a source that registers those named here, compiled into this library.
+# registerDuckDbExtensions() (table_duckdb.cxx) calls it, as an initializer
+# running before main() would be dropped from a static library (EXPLICIT).
+add_library(tableskim-duckdb-loader STATIC)
+target_link_libraries(tableskim-duckdb-loader PUBLIC duckdb_static)
+# duckdb_link_extensions() looks for its template there; DuckDB sets it in its
+# own directory only.
+set(DUCKDB_MODULE_BASE_DIR ${duckdb_SOURCE_DIR})
+duckdb_link_extensions(tableskim-duckdb-loader PUBLIC EXPLICIT ${TABLESKIM_DUCKDB_EXTENSIONS})
+target_include_directories(tableskim-duckdb-loader PRIVATE ${duckdb_SOURCE_DIR}/src/include)
+# Its header otherwise expects DuckDB in a DLL on Windows.
+target_compile_definitions(tableskim-duckdb-loader PRIVATE DUCKDB_STATIC_BUILD)
 add_library(duckdb-static INTERFACE)
-# duckdb_static references the extension loader, which references the
-# extensions, which reference duckdb_static: a cycle, so rescan the group.
-# Only GNU-style linkers need (and support) this; ld64 and link.exe already
-# resolve symbols across archives regardless of order.
-if(CMAKE_CXX_LINK_GROUP_USING_RESCAN_SUPPORTED)
-    target_link_libraries(duckdb-static INTERFACE
-        "$<LINK_GROUP:RESCAN,duckdb_generated_extension_loader,core_functions_extension,parquet_extension,json_extension,duckdb_static>"
-    )
-else()
-    target_link_libraries(duckdb-static INTERFACE
-        duckdb_generated_extension_loader
-        core_functions_extension
-        parquet_extension
-        json_extension
-        duckdb_static
-    )
-endif()
+target_link_libraries(duckdb-static INTERFACE tableskim-duckdb-loader)
 target_include_directories(duckdb-static SYSTEM INTERFACE
     ${duckdb_SOURCE_DIR}/src/include
 )

@@ -124,6 +124,7 @@ TEST_CASE("DuckDB: a sheet name shared by two tables opens the first one")
     const auto path = std::filesystem::temp_directory_path() / "tableskim-test-shared-name.duckdb";
     std::filesystem::remove(path);
     {
+        registerDuckDbExtensions();
         duckdb::DuckDB db(path.string());
         duckdb::Connection conn(db);
         for (const char *sql : {"CREATE TABLE \"a.b\" AS SELECT 'main' AS x", "CREATE SCHEMA a",
@@ -707,6 +708,8 @@ TEST_CASE("DuckDB: filesystem protection also applies to internal queries", "[re
     CHECK_FALSE(std::filesystem::exists(fresh));
     const auto partitions = directory / "partitions";
     rejectCopy(pathLiteral(partitions), "(FORMAT parquet, PARTITION_BY (x))");
+    CHECK_FALSE(std::filesystem::exists(partitions));
+    rejectCopy(pathLiteral(partitions / "nested"), "(FORMAT parquet, PARTITION_BY (x))");
     CHECK_FALSE(std::filesystem::exists(partitions));
     rejectCopy("(current_setting('temp_directory') || '/../tableskim-spill-escape.parquet')", "(FORMAT parquet)");
     {

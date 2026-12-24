@@ -51,6 +51,15 @@ ORDER BY species
 - After the file is reloaded (Revert or Auto Revert), the last query is run
   again so that the SQL Result sheet stays up to date.
 
+DuckDB files, Parquet and JSON are queried with DuckDB 2.0. Some SQL written
+for DuckDB 1.x needs a change:
+
+- A lambda is written `lambda x: x + 1`; `x -> x + 1` is an error.
+- `//` and `%` by zero are errors, no longer NULL. Wrap the expression in
+  `TRY(...)` to get NULL.
+- `~` and `!~` look for the regular expression anywhere in the text, not for
+  a match of the whole text.
+
 ## Files are read-only
 
 Files are opened read-only: SQL cannot change the database or the file.

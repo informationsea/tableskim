@@ -89,8 +89,8 @@ tableskim_add_license("DuckDB" FETCH duckdb FILE LICENSE)
 # DuckDB's own third_party/ directory (test-only catch and imdb are omitted).
 foreach(name IN ITEMS
         brotli concurrentqueue fast_float fastpforlib fmt fsst httplib
-        hyperloglog jaro_winkler jemalloc libpg_query lz4 mbedtls miniz
-        parquet pcg pdqsort re2 ska_sort skiplist snappy snowball tdigest
+        hyperloglog jaro_winkler jemalloc lz4 mbedtls miniz
+        parquet pcg pdqsort re2 ska_sort skiplist snappy tdigest
         utf8proc vergesort yyjson zstd)
     tableskim_add_license("DuckDB bundled: ${name}" FETCH duckdb FILE third_party/${name}/LICENSE)
 endforeach()

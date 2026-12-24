@@ -35,6 +35,11 @@ struct DuckDbRelation
 // Throws std::runtime_error.
 std::unique_ptr<DataSource> openDuckDbRelations(std::vector<DuckDbRelation> relations);
 
+// Makes the statically linked DuckDB extensions (Parquet, JSON, ...) known to
+// every database opened afterwards: call it before opening one. Calling it
+// again does nothing. Throws std::runtime_error.
+void registerDuckDbExtensions();
+
 // A new, not yet created directory for DuckDB to spill to (its temp_directory
 // setting). In-memory databases otherwise use ".tmp" in the current directory.
 std::filesystem::path duckDbTempDirectory();
