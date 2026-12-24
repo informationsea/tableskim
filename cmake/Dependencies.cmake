@@ -80,6 +80,13 @@ elseif(TABLESKIM_BUILD_GUI)
     set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE OFF)
     FetchContent_MakeAvailable(fltk)
     set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE "${_tableskim_ipo_release}")
+    # A fix for recent versions of MSVC (see the script), run at every
+    # configure like OpenXLSX's below.
+    execute_process(
+        COMMAND ${CMAKE_COMMAND} -P ${CMAKE_CURRENT_LIST_DIR}/patches/fltk.cmake
+        WORKING_DIRECTORY ${fltk_SOURCE_DIR}
+        COMMAND_ERROR_IS_FATAL ANY
+    )
 endif()
 
 FetchContent_Declare(
