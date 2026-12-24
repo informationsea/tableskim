@@ -155,6 +155,28 @@ class ColumnWidthTest(TuiTestCase):
             row = "1 │ " + "x" * (columns - 7) + "… │"
             tui.wait_for(lambda screen: row in screen.split("\n"), what=f"the column {columns} wide")
 
+    def test_widening_at_the_limit_keeps_the_width_for_a_larger_terminal(self):
+        tui = self.open_text("x" * 500)
+        tui.send("right")
+        tui.resize(60)
+        tui.wait_for(lambda screen: "1 │ " + "x" * 53 + "… │" in screen, what="the column 60 wide")
+        tui.send(">")
+        tui.resize(200)
+        tui.wait_for(lambda screen: "1 │ " + "x" * 193 + "… │" in screen, what="the column 200 wide")
+
+    def test_frozen_columns_leave_room_for_the_cursor(self):
+        path = self.temp_file("frozen.csv", f"a,b,c\n{'x' * 500},{'y' * 500},SEEN\n1,2,3\n")
+        tui = self.run_tui(path)
+        tui.wait_text("2 rows")
+        tui.send("|", "right")
+        tui.wait_for(lambda screen: "x… ┃ yyyyyyyy" in screen, what="the second column beside the frozen one")
+        tui.send("|", "right")  # freezes both
+        tui.wait_for(lambda screen: "x… │ y" in screen and "y… ┃ SEEN" in screen,
+                     what="the third column beside two frozen ones")
+        tui.resize(60)
+        tui.wait_for(lambda screen: "x… │ y" in screen and "y… ┃ SEEN" in screen,
+                     what="the third column on a smaller screen")
+
 
 class ChartNarrowingTest(TuiTestCase):
     def test_text_histogram_selects_a_bar_after_the_first(self):

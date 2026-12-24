@@ -94,6 +94,7 @@ private:
     ftxui::Box box_;
     int body_rows_ = 0;
     int body_width_ = 0; // right of the row numbers; 0 before the first frame
+    int max_frozen_width_ = 0; // of each frozen column
     int row_header_width_ = 0;
     std::vector<DrawnColumn> drawn_columns_;
     bool dragging_ = false;
@@ -119,7 +120,10 @@ private:
     std::optional<std::pair<size_t, size_t>> cellAt(int x, int y) const;
     bool handleMouse(ftxui::Event &event);
     int maxColumnWidth() const; // the width of the screen, right of the row numbers
-    int columnWidth(size_t column) const;
+    int wantedColumnWidth(size_t column) const; // before the limits of the screen
+    int columnWidth(size_t column) const;       // as drawn
+    // Sets max_frozen_width_ so that the columns after the frozen ones stay in view.
+    void limitFrozenColumns();
     ftxui::Element renderGrid(const ftxui::Box &box);
 
 public:

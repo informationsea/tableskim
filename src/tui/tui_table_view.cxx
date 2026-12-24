@@ -171,11 +171,31 @@ int TuiTableView::maxColumnWidth() const
     return body_width_ > 0 ? std::clamp(body_width_ - 1, MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH) : MAX_COLUMN_WIDTH;
 }
 
+int TuiTableView::wantedColumnWidth(size_t column) const
+{
+    return column < column_widths_.size() && column_widths_[column] > 0 ? column_widths_[column] : DEFAULT_COLUMN_WIDTH;
+}
+
 int TuiTableView::columnWidth(size_t column) const
 {
-    const int width =
-        column < column_widths_.size() && column_widths_[column] > 0 ? column_widths_[column] : DEFAULT_COLUMN_WIDTH;
-    return std::min(width, maxColumnWidth());
+    const int width = std::min(wantedColumnWidth(column), maxColumnWidth());
+    return column < frozen_ ? std::min(width, max_frozen_width_) : width;
+}
+
+void TuiTableView::limitFrozenColumns()
+{
+    max_frozen_width_ = maxColumnWidth();
+    const size_t cols = model_ ? model_->columnCount() : 0;
+    size_t scrolled = frozen_;
+    while (scrolled < cols && hidden_.contains(scrolled))
+        ++scrolled;
+    if (body_width_ <= 0 || frozen_ == 0 || scrolled >= cols)
+        return;
+    // Room for a column of the default width and its separator.
+    const int available = body_width_ - DEFAULT_COLUMN_WIDTH - 1;
+    // The widest columns give way first.
+    while (max_frozen_width_ > MIN_COLUMN_WIDTH && frozenWidth() > available)
+        --max_frozen_width_;
 }
 
 TuiTableView::ScrollPosition TuiTableView::scrollPosition() const
@@ -293,6 +313,7 @@ void TuiTableView::freezeColumns(size_t count)
     if (count < frozen_)
         left_col_ = std::min(left_col_, count);
     frozen_ = count;
+    limitFrozenColumns();
     follow_cursor_ = true;
 }
 
@@ -404,6 +425,9 @@ void TuiTableView::widenColumn(int delta)
 {
     if (!model_ || model_->columnCount() == 0)
         return;
+    // Already as wide as the screen allows: keep the width for a larger one.
+    if (delta > 0 && columnWidth(cursor_col_) < wantedColumnWidth(cursor_col_))
+        return;
     if (column_widths_.size() <= cursor_col_)
         column_widths_.resize(cursor_col_ + 1, 0);
     column_widths_[cursor_col_] = std::clamp(columnWidth(cursor_col_) + delta, MIN_COLUMN_WIDTH, maxColumnWidth());
@@ -441,6 +465,7 @@ Element TuiTableView::renderGrid(const Box &box)
     row_header_width_ = digitCount(rows) + 1;
     const int body_width = std::max(width - row_header_width_ - 1, 1);
     body_width_ = body_width;
+    limitFrozenColumns();
 
     if (follow_cursor_)
         scrollCursorIntoView(body_width);
