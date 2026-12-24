@@ -5,11 +5,16 @@ Its version is TableSkim's; the changes of TableSkim itself (formats,
 statistics, charts, SQL) are in its
 [release notes](https://github.com/informationsea/tableskim/releases).
 
-## Unreleased
+## v0.4.0
 
 - A file whose name holds `$&`, `$'` or `$$` no longer garbles the page.
 - Once the engine has stopped, or cannot start, what the page asks for
   fails at once instead of waiting forever.
+- DuckDB, Parquet and JSON files are read with DuckDB 2.0, which also opens
+  databases written by DuckDB 2.0. In SQL, a lambda is now written
+  `lambda x: x + 1`, `//` and `%` by zero are errors, and `~` matches
+  anywhere in the text.
+- Copying is limited to 5,000,000 cells at a time.
 
 ## v0.3.5
 

@@ -435,8 +435,10 @@ TEST_CASE("ODS rows are parsed as they are read")
     {
         // The reading pauses at the checkpoint, as for a text file: had the
         // rows been made at once, it would be far past it by then.
+        // The blocks are small enough for the one read ahead after the first
+        // to stay below it.
         TableModel::Options options;
-        options.block_rows = 8;
+        options.block_rows = 4;
         options.memory_checkpoints = {size_t{16} << 20};
         options.memory_checkpoint_interval = 0;
         auto book =
