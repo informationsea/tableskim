@@ -310,7 +310,7 @@ TEST_CASE("exportTextFile: only text files")
     CHECK_THROWS(exportTextFile(kDemoData / "normal.xlsx", tempFile("excel.parquet"), ExportFormat::Parquet, {}));
 }
 
-TEST_CASE("exportTextFile: a DuckDB export opens in DuckDB 1.x")
+TEST_CASE("exportTextFile: a DuckDB export has storage version 64")
 {
     const auto target = tempFile("storage-version.duckdb");
     REQUIRE(exportTextFile(kDemoData / "normal.csv", target, ExportFormat::DuckDb, {}));
